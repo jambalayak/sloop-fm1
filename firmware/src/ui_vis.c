@@ -789,7 +789,7 @@ static void vis_fireworks_update(void)
         vis_firework_t *f = &vis_fw_groups[i];
         if (f->live) {
             track_t *t;
-            int32_t lfo, depth, gate = 0, env = 0;
+            int32_t lfo, depth, envdepth, gate = 0, env = 0;
             uint32_t v;
             fm1_irq_off();
             t = &trk[f->track % NPART];
@@ -798,6 +798,9 @@ static void vis_fireworks_update(void)
                     (t->p[P_LD_FLT] < 0 ? -t->p[P_LD_FLT] : t->p[P_LD_FLT]) +
                     (t->p[P_LD_SHP] < 0 ? -t->p[P_LD_SHP] : t->p[P_LD_SHP]) +
                     (t->p[P_LD_AMP] < 0 ? -t->p[P_LD_AMP] : t->p[P_LD_AMP]);
+            envdepth = (t->p[P_ED_FLT] < 0 ? -t->p[P_ED_FLT] : t->p[P_ED_FLT]) +
+                       (t->p[P_ED_PIT] < 0 ? -t->p[P_ED_PIT] : t->p[P_ED_PIT]) +
+                       (t->p[P_ED_SHP] < 0 ? -t->p[P_ED_SHP] : t->p[P_ED_SHP]);
             for (v = 0; v < NVOICE; ++v) {
                 voice_t *voice = &t->v[v];
                 if (voice->active && voice->note == f->note) {
@@ -809,7 +812,7 @@ static void vis_fireworks_update(void)
             if (gate) {
                 if (f->held_frames < 255u) f->held_frames++;
                 f->held = 1;
-                f->life = (uint8_t)clamp(58 + f->held_frames / 2u, 58, 180);
+                f->life = (uint8_t)clamp(58 + f->held_frames, 58, 220);
             } else if (f->held) {
                 uint32_t k;
                 uint32_t extra = (uint32_t)clamp(12 + f->held_frames / 3u, 12, 72);
@@ -824,14 +827,14 @@ static void vis_fireworks_update(void)
             }
             {
                 int32_t la = lfo < 0 ? -lfo : lfo;
-                f->modulation = (uint8_t)clamp(la * depth / (32767 * 2), 0, 255);
+                f->modulation = (uint8_t)clamp((la * depth + env * envdepth) / (32767 * 2), 0, 255);
             }
             /* The summed FFT provides the evolving acoustic colour; Plaits
                HARM/TIMBRE/MORPH and the live envelope/LFO make each recipe
                visibly distinct even when two notes share a pitch class. */
             f->spectral = (uint8_t)clamp((vis_note_timbre(f->note) / 4 +
                 f->harmonics / 2 + f->tone + f->morph / 2 +
-                f->lpg / 3 + f->modulation / 2 + env / 512) / 3, 0, 255);
+                f->lpg / 3 + f->aux / 4 + f->modulation / 2 + env / 512) / 3, 0, 255);
             if (++f->age >= f->life) f->live = 0;
         }
     }
