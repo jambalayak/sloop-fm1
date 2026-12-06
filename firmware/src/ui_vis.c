@@ -670,9 +670,17 @@ static void vis_vaporwave(void)
 typedef struct { int16_t x, y, vx, vy; uint8_t age, life, colour, group, live; } vis_spark_t;
 typedef struct { int16_t x, y; uint8_t note, velocity, age, life, live, timbre; } vis_firework_t;
 static vis_spark_t vis_sparks[VIS_SPARKS];
-static vis_firework_t vis_fireworks[VIS_FIREWORKS];
+static vis_firework_t vis_fw_groups[VIS_FIREWORKS];
 static uint32_t vis_rng = 0x6D2B79F5u;
 static uint32_t vis_rand(void) { vis_rng ^= vis_rng << 13; vis_rng ^= vis_rng >> 17; vis_rng ^= vis_rng << 5; return vis_rng; }
+static int32_t vis_band_energy(uint32_t first, uint32_t last)
+{
+    uint32_t i;
+    int32_t sum = 0;
+    if (last > 32u) last = 32u;
+    for (i = first; i < last; ++i) sum += vs.bar[i];
+    return last > first ? sum / (int32_t)(last - first) : 0;
+}
 
 /* The FFT is the summed output, so estimate each note's own spectral envelope
  * from its fundamental and harmonic bands rather than using three global
@@ -710,12 +718,12 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
     uint32_t i, g = VIS_FIREWORKS, oldest = 0;
     (void)track;
     for (i = 0; i < VIS_FIREWORKS; ++i) {
-        if (!vis_fireworks[i].live) { g = i; break; }
-        if (vis_fireworks[i].age > vis_fireworks[oldest].age) oldest = i;
+        if (!vis_fw_groups[i].live) { g = i; break; }
+        if (vis_fw_groups[i].age > vis_fw_groups[oldest].age) oldest = i;
     }
     if (g == VIS_FIREWORKS) g = oldest;               /* replace only the oldest visual, never the sound */
     {
-        vis_firework_t *f = &vis_fireworks[g];
+        vis_firework_t *f = &vis_fw_groups[g];
         f->note = note;
         f->velocity = velocity;
         f->age = 0;
@@ -735,8 +743,8 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
             if (p->live && p->group != g) continue;
             angle = made * 128u + (vis_rand() & 31u);
             speed = 3u + (velocity * 5u / 127u) + vis_rand() % 3u;
-            p->x = (int16_t)(vis_fireworks[g].x * 16);
-            p->y = (int16_t)(vis_fireworks[g].y * 16);
+            p->x = (int16_t)(vis_fw_groups[g].x * 16);
+            p->y = (int16_t)(vis_fw_groups[g].y * 16);
             p->vx = (int16_t)((icos(angle) * (int32_t)speed) >> 11);
             p->vy = (int16_t)((isin(angle) * (int32_t)speed) >> 11);
             p->age = 0;
@@ -753,7 +761,7 @@ static void vis_fireworks_update(void)
 {
     uint32_t i;
     for (i = 0; i < VIS_FIREWORKS; ++i) {
-        vis_firework_t *f = &vis_fireworks[i];
+        vis_firework_t *f = &vis_fw_groups[i];
         if (f->live) {
             f->timbre = (uint8_t)clamp(vis_note_timbre(f->note) / 4, 0, 255);
             if (++f->age >= f->life) f->live = 0;
@@ -764,7 +772,7 @@ static void vis_fireworks_update(void)
         vis_firework_t *f;
         int32_t spectral;
         if (!p->live) continue;
-        f = &vis_fireworks[p->group];
+        f = &vis_fw_groups[p->group];
         spectral = f->live ? f->timbre : 0;
         /* The note's harmonic energy changes expansion and gravity while it sounds. */
         p->x = (int16_t)(p->x + p->vx + (p->vx * spectral / 1800));
@@ -954,8 +962,8 @@ static void vis_fireworks(void)
         int32_t x = (int32_t)((i * 67u + 19u) % 237u) + 1, y = (int32_t)((i * 43u + 11u) % 145u) + 3;
         if (((i * 13u + beat / 24u) & 7u) < 5u) { uint16_t sc = i % 5u == 0u ? RGB(255, 220, 170) : RGB(150, 202, 245); cv_pset(x, y, sc); if (i % 9u == 0u) cv_line(x - 2, y, x + 2, y, sc); }
     }
-    for (i = 0; i < VIS_FIREWORKS; ++i) if (vis_fireworks[i].live) {
-        vis_firework_t *f = &vis_fireworks[i];
+    for (i = 0; i < VIS_FIREWORKS; ++i) if (vis_fw_groups[i].live) {
+        vis_firework_t *f = &vis_fw_groups[i];
         cv_line(f->x, 224, f->x, f->y + 5, RGB(116, 151, 191));
         cv_line(f->x + 1, 224, f->x + 1, f->y + 5, RGB(205, 222, 245));
         cv_pset(f->x, f->y + 4, C_WHITE);
