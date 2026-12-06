@@ -663,10 +663,10 @@ static void vis_vaporwave(void)
 }
 
 /* Three replacement visualisers. All artwork is drawn procedurally for the 240x240 LCD. */
-/* A firework belongs to one note-on event. Eight independent groups allow
- * a full four-note chord plus overlapping notes to remain visible together. */
+/* One visual firework is created for each note-on event. Each group is
+ * drawn as a single expanding burst, not a cluster of separate launches. */
 #define VIS_FIREWORKS 8u
-#define VIS_SPARKS 72u
+#define VIS_SPARKS 48u
 typedef struct { int16_t x, y, vx, vy; uint8_t age, life, colour, group, live; } vis_spark_t;
 typedef struct {
     int16_t x, y;
@@ -760,11 +760,11 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
        controls its energy. More sparks are still part of this one explosion. */
     {
         uint32_t made = 0, slot;
-        for (slot = 0; slot < VIS_SPARKS && made < 8u; ++slot) {
+        for (slot = 0; slot < VIS_SPARKS && made < 6u; ++slot) {
             vis_spark_t *p = &vis_sparks[slot];
             uint32_t angle, speed;
             if (p->live && p->group != g) continue;
-            angle = made * 128u + (vis_rand() & (15u + f->morph / 4u)) +
+            angle = made * 1024u / 6u + (vis_rand() & (7u + f->morph / 8u)) +
                     (uint32_t)f->model * 11u;
             speed = 2u + velocity * 5u / 127u + vis_rand() % 3u +
                     f->harmonics / 48u + f->tone / 64u;
@@ -1039,9 +1039,14 @@ static void vis_fireworks(void)
     }
     for (i = 0; i < VIS_FIREWORKS; ++i) if (vis_fw_groups[i].live) {
         vis_firework_t *f = &vis_fw_groups[i];
-        cv_line(f->x, 224, f->x, f->y + 5, RGB(116, 151, 191));
-        cv_line(f->x + 1, 224, f->x + 1, f->y + 5, RGB(205, 222, 245));
-        cv_pset(f->x, f->y + 4, C_WHITE);
+        uint32_t palette = (f->note % 12u + f->model + f->spectral / 48u) % 12u;
+        int32_t radius = 2 + (int32_t)f->age * 2 / 3;
+        uint16_t halo = col[palette][f->age < 10u ? 2u : f->age < 26u ? 1u : 0u];
+        /* One expanding spherical shell marks the single explosion. There is
+           no persistent launch trail, which previously read as extra rockets. */
+        vis_circle(f->x, f->y, radius, halo);
+        if (f->age < 8u)
+            vis_ellipse(f->x, f->y, 2 + (int32_t)f->age / 2, 2 + (int32_t)f->age / 2, C_WHITE);
     }
     for (i = 0; i < VIS_SPARKS; ++i) if (vis_sparks[i].live) {
         vis_spark_t *p = &vis_sparks[i];
