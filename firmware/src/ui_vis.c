@@ -664,7 +664,7 @@ static void vis_vaporwave(void)
 
 /* Three replacement visualisers. All artwork is drawn procedurally for the 240x240 LCD. */
 /* One visual firework is created for each note-on event. Each group is
- * drawn as a single expanding burst, not a cluster of separate launches. */
+ * drawn as one radial spray of sparks, not a cluster of separate launches. */
 #define VIS_FIREWORKS 8u
 #define VIS_SPARKS 96u
 typedef struct { int16_t x, y, vx, vy; uint8_t age, life, colour, group, live; } vis_spark_t;
@@ -1040,7 +1040,6 @@ static void vis_fireworks(void)
     for (i = 0; i < VIS_FIREWORKS; ++i) if (vis_fw_groups[i].live) {
         vis_firework_t *f = &vis_fw_groups[i];
         uint32_t palette = (f->note % 12u + f->model + f->spectral / 48u) % 12u;
-        int32_t radius = 2 + (int32_t)f->age * 2 / 3;
         uint16_t halo = col[palette][f->age < 10u ? 2u : f->age < 26u ? 1u : 0u];
         /* A brief hot ignition flash, then the individual sparks define the burst.
            No expanding circles: the firework is made from its flying stars. */
@@ -1121,12 +1120,3 @@ static void vis_draw(void)
     }
     if (vis_name_t)
         vis_name_t--;
-}
-/* SELECT on the visualiser: the next / previous style (round) */
-static void vis_select(int32_t s)
-{
-    vis_style = (uint8_t)((vis_style + (s > 0 ? 1u : VIS_N - 1u)) % VIS_N);
-    vis_name_t = 30;
-    ui.force = 1;
-    settings_later = 1;                                 /* (kept with the settings, once stopped) */
-}
