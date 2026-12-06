@@ -1122,3 +1122,11 @@ static void vis_draw(void)
     if (vis_name_t)
         vis_name_t--;
 }
+/* SELECT on the visualiser: the next / previous style (round) */
+static void vis_select(int32_t s)
+{
+    vis_style = (uint8_t)((vis_style + (s > 0 ? 1u : VIS_N - 1u)) % VIS_N);
+    vis_name_t = 30;
+    ui.force = 1;
+    settings_later = 1;                                 /* kept with the settings, once stopped */
+}
