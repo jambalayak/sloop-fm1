@@ -1121,3 +1121,4 @@ static void vis_draw(void)
     }
     if (vis_name_t)
         vis_name_t--;
+}
