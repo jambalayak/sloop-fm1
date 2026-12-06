@@ -672,6 +672,7 @@ typedef struct {
     int16_t x, y;
     uint8_t track, note, velocity, age, life, live;
     uint8_t model, harmonics, tone, morph, decay, lpg, aux;
+    uint8_t attack, amp_decay, release, preset, base_life, envelope, stage;
     uint8_t spectral, modulation, held_frames, held;
 } vis_firework_t;
 static vis_spark_t vis_sparks[VIS_SPARKS];
@@ -748,7 +749,18 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
     f->decay = (uint8_t)clamp(t->p[P_E4], 0, 127);
     f->lpg = (uint8_t)clamp(t->p[P_E5], 0, 127);
     f->aux = (uint8_t)clamp(t->p[P_E6], 0, 127);
+    f->attack = (uint8_t)clamp(t->p[P_ATK], 0, 127);
+    f->amp_decay = (uint8_t)clamp(t->p[P_DEC], 0, 127);
+    f->release = (uint8_t)clamp(t->p[P_REL], 0, 127);
+    f->preset = (uint8_t)(t->preset & 255u);
     fm1_irq_on();
+    /* The visual lifetime follows the selected ADSR times. A slow attack
+       gets room to rise; decay and release add a longer visible tail. */
+    f->base_life = (uint8_t)clamp(54 + f->attack / 3 +
+        f->amp_decay * 2 / 3 + f->release, 58, 250);
+    f->life = f->base_life;
+    f->envelope = 0;
+    f->stage = 1;
     f->spectral = f->modulation = 0;
     /* Map the useful musical range across the whole screen. MIDI 24 is
        hard left; MIDI 84 is hard right. This puts ordinary bass notes in
@@ -765,15 +777,16 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
             uint32_t angle, speed;
             if (p->live && p->group != g) continue;
             angle = made * 1024u / 12u + (vis_rand() & (19u + f->morph / 5u)) +
-                    (uint32_t)f->model * 11u;
+                    (uint32_t)f->model * 11u + (uint32_t)f->preset * 37u;
             speed = 3u + velocity * 6u / 127u + vis_rand() % 4u +
-                    f->harmonics / 36u + f->tone / 52u;
+                    f->harmonics / 36u + f->tone / 52u + (f->preset % 4u);
             p->x = (int16_t)(f->x * 16);
             p->y = (int16_t)(f->y * 16);
             p->vx = (int16_t)((icos(angle) * (int32_t)speed) >> 11);
             p->vy = (int16_t)((isin(angle) * (int32_t)speed) >> 11);
             p->age = 0;
-            p->life = (uint8_t)(30u + f->decay / 3u + (vis_rand() % 12u));
+            p->life = (uint8_t)clamp(30 + f->decay / 3 + f->amp_decay / 3 +
+                f->release / 2 + (int32_t)(vis_rand() % 12u), 30, 250);
             p->colour = (uint8_t)(note % 12u);
             p->group = (uint8_t)g;
             p->live = 1;
@@ -789,7 +802,7 @@ static void vis_fireworks_update(void)
         vis_firework_t *f = &vis_fw_groups[i];
         if (f->live) {
             track_t *t;
-            int32_t lfo, depth, envdepth, gate = 0, env = 0;
+            int32_t lfo, depth, envdepth, gate = 0, env = 0, stage = 0;
             uint32_t v;
             fm1_irq_off();
             t = &trk[f->track % NPART];
@@ -806,18 +819,22 @@ static void vis_fireworks_update(void)
                 if (voice->active && voice->note == f->note) {
                     gate |= voice->gate;
                     if (voice->env_out > env) env = voice->env_out;
+                    if (voice->stage > stage) stage = voice->stage;
                 }
             }
             fm1_irq_on();
+            f->envelope = (uint8_t)clamp(env >> 7, 0, 255);
+            f->stage = (uint8_t)stage;
             if (gate) {
                 if (f->held_frames < 255u) f->held_frames++;
                 f->held = 1;
-                f->life = (uint8_t)clamp(58 + f->held_frames, 58, 220);
+                f->life = (uint8_t)clamp((int32_t)f->base_life + f->held_frames / 2, 58, 255);
             } else if (f->held) {
                 uint32_t k;
-                uint32_t extra = (uint32_t)clamp(12 + f->held_frames / 3u, 12, 72);
+                uint32_t extra = (uint32_t)clamp(18 + f->release * 3 / 2, 18, 208);
                 f->held = 0;
-                /* A longer-held note leaves a longer, more lingering trail. */
+                /* Keep the firework alive through the actual envelope release. */
+                f->life = (uint8_t)clamp((int32_t)f->age + (int32_t)extra, f->life, 255);
                 for (k = 0; k < VIS_SPARKS; ++k)
                     if (vis_sparks[k].live && vis_sparks[k].group == i) {
                         uint32_t end = (uint32_t)vis_sparks[k].age + extra;
@@ -848,11 +865,20 @@ static void vis_fireworks_update(void)
         bend = ((int32_t)(f->model % 5u) - 2) * f->morph / 96;
         /* Harmonics/timbre change expansion; model and MORPH bend the burst;
            live LFO/envelope modulation adds movement instead of a fixed preset. */
-        p->x = (int16_t)(p->x + p->vx + p->vx * spectral / 1800 +
-                         p->vy * bend / 24 + p->vx * f->modulation / 2400);
-        p->y = (int16_t)(p->y + p->vy);
-        p->vy = (int16_t)(p->vy + 2 - spectral / 160 + f->modulation / 96 +
-                          ((int32_t)(f->model % 3u) - 1));
+        {
+            /* Attack controls the launch envelope: slow ADSR attacks make the
+               sparks gather speed gradually instead of exploding instantly. */
+            int32_t launch = f->attack ? 8 + (int32_t)f->envelope * 247 / 255 : 255;
+            int32_t preset_curve = (int32_t)(f->preset % 5u) - 2;
+            int32_t dx = p->vx * launch / 255;
+            int32_t dy = p->vy * launch / 255;
+            p->x = (int16_t)(p->x + dx + dx * spectral / 1800 +
+                             dy * bend / 24 + dx * f->modulation / 2400);
+            p->y = (int16_t)(p->y + dy);
+            /* Different presets/models get distinct lift, drift and spread. */
+            p->vy = (int16_t)(p->vy + 2 - spectral / 160 + f->modulation / 96 +
+                              ((int32_t)(f->model % 3u) - 1) + preset_curve);
+        }
         if (++p->age >= p->life || p->y > 258 * 16 ||
             p->x < -12 * 16 || p->x > 252 * 16)
             p->live = 0;
@@ -1039,7 +1065,7 @@ static void vis_fireworks(void)
     }
     for (i = 0; i < VIS_FIREWORKS; ++i) if (vis_fw_groups[i].live) {
         vis_firework_t *f = &vis_fw_groups[i];
-        uint32_t palette = (f->note % 12u + f->model + f->spectral / 48u) % 12u;
+        uint32_t palette = (f->note % 12u + f->model + f->preset + f->spectral / 48u) % 12u;
         uint16_t halo = col[palette][f->age < 10u ? 2u : f->age < 26u ? 1u : 0u];
         /* A brief hot ignition flash, then the individual sparks define the burst.
            No expanding circles: the firework is made from its flying stars. */
@@ -1055,7 +1081,7 @@ static void vis_fireworks(void)
     for (i = 0; i < VIS_SPARKS; ++i) if (vis_sparks[i].live) {
         vis_spark_t *p = &vis_sparks[i];
         vis_firework_t *f = &vis_fw_groups[p->group];
-        uint32_t palette = (p->colour + f->model + f->spectral / 48u) % 12u;
+        uint32_t palette = (p->colour + f->model + f->preset + f->spectral / 48u) % 12u;
         uint32_t shade = (p->age / (6u + f->velocity / 32u)) % 3u;
         uint16_t c = col[palette][shade];
         int32_t x = p->x / 16, y = p->y / 16;
