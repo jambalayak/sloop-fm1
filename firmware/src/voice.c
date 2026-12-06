@@ -481,6 +481,36 @@ static void mono_remove(track_t *t, uint32_t note)
 static volatile uint32_t note_hits[NPART][4];
 /* the visualiser (ui_vis.c): the tracks a note started on (bit per track), each one's last note, a kick */
 static volatile uint8_t vis_hit, vis_note[NTRK];
+/* Single-producer (audio ISR), single-consumer (UI) note-on queue. One event
+ * per accepted gate opening; unlike vis_hit, this preserves every chord tone. */
+#define VIS_EVENT_N 16u
+typedef struct { uint8_t track, note, velocity; } vis_event_t;
+static volatile vis_event_t vis_events[VIS_EVENT_N];
+static volatile uint8_t vis_event_w, vis_event_r;
+static void vis_event_push(uint8_t track, uint8_t note, uint8_t velocity)
+{
+    uint8_t next = (uint8_t)((vis_event_w + 1u) % VIS_EVENT_N);
+    if (next == vis_event_r) return;                 /* bounded: never stall the audio ISR */
+    vis_events[vis_event_w].track = track;
+    vis_events[vis_event_w].note = note;
+    vis_events[vis_event_w].velocity = velocity;
+    vis_event_w = next;
+}
+/* Caller has interrupts disabled while consuming the ISR-owned queue. */
+uint8_t vis_event_pop(uint8_t *track, uint8_t *note, uint8_t *velocity)
+{
+    uint8_t r = vis_event_r;
+    if (r == vis_event_w) return 0;
+    *track = vis_events[r].track;
+    *note = vis_events[r].note;
+    *velocity = vis_events[r].velocity;
+    vis_event_r = (uint8_t)((r + 1u) % VIS_EVENT_N);
+    return 1;
+}
+void vis_event_reset(void)
+{
+    vis_event_r = vis_event_w;
+}
 
 static void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
 {
@@ -489,6 +519,8 @@ static void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
         return;                                         /* legacy drum slot is intentionally silent */
     vis_hit |= (uint8_t)(1u << ((uint32_t)(t - trk) & 3u));
     vis_note[(uint32_t)(t - trk) & 3u] = (uint8_t)note;
+    if (note < 128u)
+        vis_event_push((uint8_t)((uint32_t)(t - trk) & 3u), (uint8_t)note, (uint8_t)vel);
     if ((uint32_t)(t - trk) < NPART && note < 128u)
         note_hits[t - trk][note >> 5] |= 1u << (note & 31u);
     if (t->xf_on || t->eng_req != t->engine || t->pold) {   /* engine switch / preset under way: after the fade */
