@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - plaits-development
+      - plaits-development-note-fireworks
 
 permissions:
   contents: read
