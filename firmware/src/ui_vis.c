@@ -648,6 +648,8 @@ static void vis_vaporwave(void)
 /* Three replacement visualisers. All artwork is drawn procedurally for the 240x240 LCD. */
 typedef struct { int16_t x, y, vx, vy; uint8_t age, life, colour, live; } vis_spark_t;
 static vis_spark_t vis_sparks[72];
+static int16_t fire_x[3], fire_y[3];
+static uint8_t fire_trail[3];
 static int32_t vis_band_energy(uint32_t first, uint32_t last)
 {
     uint32_t i;
@@ -662,45 +664,35 @@ static void vis_fireworks_update(void)
 {
     static uint8_t burst_wait[3];
     uint32_t i, active = 0;
-    int32_t low = vis_band_energy(0u, 8u);
-    int32_t mid = vis_band_energy(8u, 21u);
-    int32_t high = vis_band_energy(21u, 32u);
-    int32_t energy[3] = {low, mid, high};
-    for (i = 0; i < 3u; ++i) if (burst_wait[i]) burst_wait[i]--;
+    int32_t energy[3] = {vis_band_energy(0u, 8u), vis_band_energy(8u, 21u), vis_band_energy(21u, 32u)};
+    for (i = 0; i < 3u; ++i) { if (burst_wait[i]) burst_wait[i]--; if (fire_trail[i]) fire_trail[i]--; }
     for (i = 0; i < 72u; ++i) {
         vis_spark_t *p = &vis_sparks[i];
         if (!p->live) continue;
-        p->x = (int16_t)(p->x + p->vx);
-        p->y = (int16_t)(p->y + p->vy);
-        p->vy = (int16_t)(p->vy + 2);
-        if (++p->age >= p->life || p->y > 258 || p->x < -12 || p->x > 252) p->live = 0;
-        else active++;
+        p->x = (int16_t)(p->x + p->vx); p->y = (int16_t)(p->y + p->vy); p->vy = (int16_t)(p->vy + 2);
+        if (++p->age >= p->life || p->y > 258 || p->x < -12 || p->x > 252) p->live = 0; else active++;
     }
-    /* Bass, mids and treble each launch their own colour family of shells. */
-    for (i = 0; i < 3u && active < 58u; ++i) {
-        uint32_t n, made = 0, slot;
-        int32_t threshold = i == 0u ? 145 : (i == 1u ? 125 : 105);
+    /* Bass, mids and treble launch distinct shells into different parts of the sky. */
+    for (i = 0; i < 3u && active < 64u; ++i) {
+        uint32_t made = 0, slot;
+        int32_t threshold = i == 0u ? 132 : (i == 1u ? 112 : 92);
         if (energy[i] < threshold || burst_wait[i]) continue;
         {
-            int32_t cx = 24 + (int32_t)(vis_rand() % 192u);
-            int32_t cy = 42 + (int32_t)(vis_rand() % 105u);
-            uint32_t count = 18u + (uint32_t)(energy[i] / 110);
-            if (count > 26u) count = 26u;
+            int32_t cx = i == 0u ? 66 + (int32_t)(vis_rand() % 108u) : (i == 1u ? 30 + (int32_t)(vis_rand() % 180u) : 18 + (int32_t)(vis_rand() % 204u));
+            int32_t cy = i == 0u ? 94 + (int32_t)(vis_rand() % 34u) : (i == 1u ? 62 + (int32_t)(vis_rand() % 48u) : 34 + (int32_t)(vis_rand() % 48u));
+            uint32_t count = 20u + (uint32_t)(energy[i] / 95);
+            if (count > 30u) count = 30u;
+            fire_x[i] = (int16_t)cx; fire_y[i] = (int16_t)cy; fire_trail[i] = 5u;
             for (slot = 0; slot < 72u && made < count; ++slot) if (!vis_sparks[slot].live) {
-                uint32_t a = made * 1024u / count + (vis_rand() & 31u);
-                uint32_t speed = 2u + vis_rand() % 5u;
-                vis_sparks[slot].x = (int16_t)(cx * 16);
-                vis_sparks[slot].y = (int16_t)(cy * 16);
-                vis_sparks[slot].vx = (int16_t)((icos(a) * (int32_t)speed) >> 11);
-                vis_sparks[slot].vy = (int16_t)((isin(a) * (int32_t)speed) >> 11);
-                vis_sparks[slot].age = 0;
-                vis_sparks[slot].life = (uint8_t)(30u + vis_rand() % 22u);
-                vis_sparks[slot].colour = (uint8_t)i;
-                vis_sparks[slot].live = 1;
-                made++;
+                uint32_t angle = made * 1024u / count + (vis_rand() & 15u);
+                uint32_t speed = 2u + vis_rand() % (i == 0u ? 5u : 4u);
+                vis_sparks[slot].x = (int16_t)(cx * 16); vis_sparks[slot].y = (int16_t)(cy * 16);
+                vis_sparks[slot].vx = (int16_t)((icos(angle) * (int32_t)speed) >> 11);
+                vis_sparks[slot].vy = (int16_t)((isin(angle) * (int32_t)speed) >> 11);
+                vis_sparks[slot].age = 0; vis_sparks[slot].life = (uint8_t)(34u + vis_rand() % 25u);
+                vis_sparks[slot].colour = (uint8_t)i; vis_sparks[slot].live = 1; made++;
             }
-            active += made;
-            burst_wait[i] = 7u;
+            active += made; burst_wait[i] = (uint8_t)(i == 0u ? 10u : 7u);
         }
     }
 }
@@ -860,31 +852,49 @@ static void vis_media98(void)
 static void vis_fireworks(void)
 {
     static const uint16_t col[3][3] = {
-        {RGB(255, 54, 34), RGB(255, 130, 28), RGB(255, 218, 70)},
-        {RGB(76, 255, 102), RGB(48, 224, 150), RGB(255, 82, 190)},
-        {RGB(42, 194, 255), RGB(76, 112, 255), RGB(188, 120, 255)}
+        {RGB(255, 104, 42), RGB(255, 177, 54), RGB(255, 232, 126)},
+        {RGB(255, 70, 112), RGB(255, 112, 174), RGB(255, 210, 220)},
+        {RGB(48, 210, 255), RGB(105, 154, 255), RGB(210, 226, 255)}
     };
-    uint32_t i;
-    cv_rect(0, 0, 240, 240, RGB(3, 5, 15));
-    /* Tiny distant embers make the black sky feel deep, without a waveform. */
-    for (i = 0; i < 16u; ++i) {
-        int32_t x = (int32_t)((i * 71u + 19u) % 236u) + 2;
-        int32_t y = (int32_t)((i * 43u + 11u) % 214u) + 4;
-        if ((i + vis_beat_q8() / 30u) % 3u == 0u) cv_pset(x, y, RGB(70, 82, 112));
+    static const uint8_t bx[13] = {0, 15, 34, 53, 72, 91, 111, 132, 151, 171, 191, 211, 229};
+    static const uint8_t bw[13] = {17, 15, 18, 14, 18, 17, 20, 17, 18, 18, 17, 18, 11};
+    static const uint8_t bh[13] = {45, 29, 37, 58, 33, 47, 27, 39, 60, 34, 48, 31, 54};
+    uint32_t i, j, beat = vis_beat_q8();
+    cv_rect(0, 0, 240, 240, RGB(8, 17, 43));
+    /* Deep blue sky, distant cloud bands and twinkling stars. */
+    for (i = 0; i < 7u; ++i) { int32_t y = 112 + (int32_t)i * 8; cv_line(0, y, 239, y, i & 1u ? RGB(28, 43, 79) : RGB(35, 49, 87)); }
+    for (i = 0; i < 42u; ++i) {
+        int32_t x = (int32_t)((i * 67u + 19u) % 237u) + 1, y = (int32_t)((i * 43u + 11u) % 145u) + 3;
+        if (((i * 13u + beat / 24u) & 7u) < 5u) { uint16_t sc = i % 5u == 0u ? RGB(255, 220, 170) : RGB(150, 202, 245); cv_pset(x, y, sc); if (i % 9u == 0u) cv_line(x - 2, y, x + 2, y, sc); }
+    }
+    /* Short launch trails connect each frequency band to its burst. */
+    for (i = 0; i < 3u; ++i) if (fire_trail[i]) {
+        int32_t x = fire_x[i], y = fire_y[i];
+        cv_line(x, 224, x, y + 5, RGB(116, 151, 191)); cv_line(x + 1, 224, x + 1, y + 5, RGB(205, 222, 245)); cv_pset(x, y + 4, C_WHITE);
     }
     for (i = 0; i < 72u; ++i) if (vis_sparks[i].live) {
-        vis_spark_t *p = &vis_sparks[i];
-        uint16_t c = col[p->colour % 3u][(p->age / 8u) % 3u];
-        int32_t x = p->x / 16, y = p->y / 16;
-        int32_t tx = x - p->vx / 20, ty = y - p->vy / 20;
+        vis_spark_t *p = &vis_sparks[i]; uint16_t c = col[p->colour % 3u][(p->age / 9u) % 3u];
+        int32_t x = p->x / 16, y = p->y / 16, tx = x - p->vx / 18, ty = y - p->vy / 18;
         cv_line(tx, ty, x, y, c);
-        if (p->age < 5u) {
-            cv_line(x - 2, y, x + 2, y, C_WHITE);
-            cv_line(x, y - 2, x, y + 2, C_WHITE);
-        } else if ((p->age & 3u) == 0u) {
-            cv_pset(x, y, C_WHITE);
+        if (p->age < 7u) { cv_line(x - 2, y, x + 2, y, C_WHITE); cv_line(x, y - 2, x, y + 2, C_WHITE); }
+        else if ((p->age & 3u) == 0u) cv_pset(x, y, C_WHITE);
+    }
+    /* Layered city silhouette with warm, flickering windows. */
+    for (i = 0; i < 13u; ++i) {
+        int32_t x = bx[i], y = 224 - bh[i], w = bw[i];
+        cv_rect(x, y, w, bh[i], i & 1u ? RGB(16, 25, 52) : RGB(12, 21, 46));
+        cv_rect(x + 2, y - 3, w - 4, 3, RGB(18, 29, 57));
+        for (j = 0; j < 4u; ++j) {
+            int32_t wy = y + 7 + (int32_t)j * 9;
+            if (wy < 219) {
+                cv_rect(x + 3 + (int32_t)(j & 1u) * 2, wy, 3, 4, ((i + j + beat / 180u) & 3u) ? RGB(255, 205, 91) : RGB(126, 151, 187));
+                if (w > 13) cv_rect(x + w - 6, wy, 3, 4, RGB(255, 190, 76));
+            }
         }
     }
+    cv_rect(0, 224, 240, 5, RGB(10, 17, 37));
+    for (i = 0; i < 240u; i += 8u) { int32_t h = 3 + (int32_t)((i * 7u + 11u) % 7u); cv_rect((int32_t)i, 229, 7, h, RGB(9, 15, 31)); cv_pset((int32_t)i + 2, 231, RGB(255, 155, 82)); }
+    cv_rect(0, 238, 240, 2, RGB(5, 10, 23));
 }
 
 /* the visualiser, every other frame: the update, then both bands */
