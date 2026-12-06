@@ -507,6 +507,10 @@ uint8_t vis_event_pop(uint8_t *track, uint8_t *note, uint8_t *velocity)
     vis_event_r = (uint8_t)((r + 1u) % VIS_EVENT_N);
     return 1;
 }
+void vis_event_reset(void)
+{
+    vis_event_r = vis_event_w;
+}
 
 static void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
 {
