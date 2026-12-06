@@ -9,6 +9,7 @@
  * (voice.c vis_hit) and the transport clock. Everything is drawn in the main loop, every other frame, in two
  * bands of 120 rows (the canvas holds 120): no cost to the audio. */
 #define VIS_N 3u
+extern void vis_event_reset(void);
 static const char *const VIS_NAME[VIS_N] = {"WHITECAP", "MEDIA PLAYER 98", "FIREWORKS"};
 /* vis_on, vis_shown_last, vis_name_t: ui_draw.c; vis_style: panel.c (kept with the settings) */
 #define VIS_FFT 512u
@@ -41,6 +42,9 @@ static int vis_shown(void) { return vis_on && !ui.home && !ui.menu && cur_page()
 static void vis_open(void)
 {
     vis_on = 1;
+    fm1_irq_off();
+    vis_event_reset();
+    fm1_irq_on();
     vis_name_t = 30;
     ui.force = 1;
 }
@@ -144,6 +148,9 @@ static void vis_seg(int32_t x, int32_t y, int32_t w, int32_t h, int32_t t, int c
 }
 
 /* ---- the frame's data ---- */
+extern uint8_t vis_event_pop(uint8_t *track, uint8_t *note, uint8_t *velocity);
+extern void vis_event_reset(void);
+static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity);
 /* beats since PLAY in 1/256 (stopped: a free count at the tempo, for what moves anyway) */
 static uint32_t vis_beat_q8(void)
 {
@@ -209,6 +216,7 @@ static void vis_update(void)
 {
     uint32_t i, w, hit, now = fm1_ms;
     int32_t pk[4], mpk = 0;
+    uint8_t events[16][3], nevent = 0, et, en, ev;
     /* the scope: the last 512 frames (left, right) */
     w = scope_w;
     for (i = 0; i < VIS_FFT; i++) {
@@ -226,7 +234,16 @@ static void vis_update(void)
     pk[3] = 0;                         /* HORATIO has no drum meter or drum voices. */
     hit = vis_hit;
     vis_hit = 0;
+    while (nevent < 16u && vis_event_pop(&et, &en, &ev)) {
+        events[nevent][0] = et;
+        events[nevent][1] = en;
+        events[nevent][2] = ev;
+        nevent++;
+    }
     fm1_irq_on();
+    if (vis_style % VIS_N == 2u)
+        for (i = 0; i < nevent; ++i)
+            vis_firework_enqueue(events[i][0], events[i][1], events[i][2]);
     for (i = 0; i < 4u; i++) {
         int32_t v = trk_level(i) && !trk[i].p[P_MUTE] ? vis_lvl(pk[i]) : 0;   /* (as the TRACKS meters) */
         vs.lvl[i] = (int16_t)v;
@@ -646,54 +663,116 @@ static void vis_vaporwave(void)
 }
 
 /* Three replacement visualisers. All artwork is drawn procedurally for the 240x240 LCD. */
-typedef struct { int16_t x, y, vx, vy; uint8_t age, life, colour, live; } vis_spark_t;
-static vis_spark_t vis_sparks[72];
-static int16_t fire_x[3], fire_y[3];
-static uint8_t fire_trail[3];
-static int32_t vis_band_energy(uint32_t first, uint32_t last)
-{
-    uint32_t i;
-    int32_t sum = 0;
-    if (last > 32u) last = 32u;
-    for (i = first; i < last; ++i) sum += vs.bar[i];
-    return last > first ? sum / (int32_t)(last - first) : 0;
-}
+/* A firework belongs to one note-on event. Eight independent groups allow
+ * a full four-note chord plus overlapping notes to remain visible together. */
+#define VIS_FIREWORKS 8u
+#define VIS_SPARKS 72u
+typedef struct { int16_t x, y, vx, vy; uint8_t age, life, colour, group, live; } vis_spark_t;
+typedef struct { int16_t x, y; uint8_t note, velocity, age, life, live, timbre; } vis_firework_t;
+static vis_spark_t vis_sparks[VIS_SPARKS];
+static vis_firework_t vis_fireworks[VIS_FIREWORKS];
 static uint32_t vis_rng = 0x6D2B79F5u;
 static uint32_t vis_rand(void) { vis_rng ^= vis_rng << 13; vis_rng ^= vis_rng >> 17; vis_rng ^= vis_rng << 5; return vis_rng; }
+
+/* The FFT is the summed output, so estimate each note's own spectral envelope
+ * from its fundamental and harmonic bands rather than using three global
+ * bass/mid/treble triggers. Harmonic bands make neighbouring chord notes less
+ * likely to drive every explosion identically. */
+static int32_t vis_note_timbre(uint8_t note)
+{
+    uint32_t h, i;
+    int32_t sum = 0, weight = 0;
+    uint32_t bin, diff;
+    /* Avoid floating point in the frame loop: semitone pitch is approximated
+       by a compact equal-temperament lookup around A4. */
+    static const uint16_t semitone[12] = {1000,1059,1122,1189,1259,1335,1414,1498,1587,1682,1782,1888};
+    diff = note >= 69u ? (uint32_t)note - 69u : 69u - (uint32_t)note;
+    {
+        uint32_t oct = diff / 12u, st = diff % 12u;
+        bin = note >= 69u ? 10u * semitone[st] / 1000u :
+                            10u * 1000u / semitone[st];
+        if (note >= 69u) bin <<= oct;
+        else bin = oct < 16u ? bin >> oct : 1u;
+        if (!bin) bin = 1u;
+    }
+    for (h = 1u; h <= 4u; ++h) {
+        uint32_t target = bin * h, band = 31u;
+        for (i = 0; i < 32u; ++i)
+            if (target < VIS_EDGE[i + 1u]) { band = i; break; }
+        sum += (int32_t)vs.bar[band] / (int32_t)h;
+        weight += (int32_t)(100u / h);
+    }
+    return weight ? sum * 100 / weight : 0;
+}
+
+static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
+{
+    uint32_t i, g = VIS_FIREWORKS, oldest = 0;
+    (void)track;
+    for (i = 0; i < VIS_FIREWORKS; ++i) {
+        if (!vis_fireworks[i].live) { g = i; break; }
+        if (vis_fireworks[i].age > vis_fireworks[oldest].age) oldest = i;
+    }
+    if (g == VIS_FIREWORKS) g = oldest;               /* replace only the oldest visual, never the sound */
+    {
+        vis_firework_t *f = &vis_fireworks[g];
+        f->note = note;
+        f->velocity = velocity;
+        f->age = 0;
+        f->life = 58u;
+        f->live = 1;
+        f->timbre = 0;
+        /* Pitch gives each chord tone its own launch position. */
+        f->x = (int16_t)(24 + (uint32_t)note * 192u / 127u);
+        f->y = (int16_t)(132 - (int32_t)note * 78 / 127);
+    }
+    /* Eight radial sparks per note: 8 notes can coexist within the 72 slots. */
+    {
+        uint32_t made = 0, slot;
+        for (slot = 0; slot < VIS_SPARKS && made < 8u; ++slot) {
+            vis_spark_t *p = &vis_sparks[slot];
+            uint32_t angle, speed;
+            if (p->live && p->group != g) continue;
+            angle = made * 128u + (vis_rand() & 31u);
+            speed = 3u + (velocity * 5u / 127u) + vis_rand() % 3u;
+            p->x = (int16_t)(vis_fireworks[g].x * 16);
+            p->y = (int16_t)(vis_fireworks[g].y * 16);
+            p->vx = (int16_t)((icos(angle) * (int32_t)speed) >> 11);
+            p->vy = (int16_t)((isin(angle) * (int32_t)speed) >> 11);
+            p->age = 0;
+            p->life = 52u;
+            p->colour = (uint8_t)(note % 12u);
+            p->group = (uint8_t)g;
+            p->live = 1;
+            made++;
+        }
+    }
+}
+
 static void vis_fireworks_update(void)
 {
-    static uint8_t burst_wait[3];
-    uint32_t i, active = 0;
-    int32_t energy[3] = {vis_band_energy(0u, 8u), vis_band_energy(8u, 21u), vis_band_energy(21u, 32u)};
-    for (i = 0; i < 3u; ++i) { if (burst_wait[i]) burst_wait[i]--; if (fire_trail[i]) fire_trail[i]--; }
-    for (i = 0; i < 72u; ++i) {
-        vis_spark_t *p = &vis_sparks[i];
-        if (!p->live) continue;
-        p->x = (int16_t)(p->x + p->vx); p->y = (int16_t)(p->y + p->vy); p->vy = (int16_t)(p->vy + 2);
-        if (++p->age >= p->life || p->y > 258 * 16 || p->x < -12 * 16 || p->x > 252 * 16) p->live = 0; else active++;
-    }
-    /* Bass, mids and treble launch distinct shells into different parts of the sky. */
-    for (i = 0; i < 3u && active < 64u; ++i) {
-        uint32_t made = 0, slot;
-        int32_t threshold = i == 0u ? 132 : (i == 1u ? 112 : 92);
-        if (energy[i] < threshold || burst_wait[i]) continue;
-        {
-            int32_t cx = i == 0u ? 66 + (int32_t)(vis_rand() % 108u) : (i == 1u ? 30 + (int32_t)(vis_rand() % 180u) : 18 + (int32_t)(vis_rand() % 204u));
-            int32_t cy = i == 0u ? 94 + (int32_t)(vis_rand() % 34u) : (i == 1u ? 62 + (int32_t)(vis_rand() % 48u) : 34 + (int32_t)(vis_rand() % 48u));
-            uint32_t count = 20u + (uint32_t)(energy[i] / 95);
-            if (count > 30u) count = 30u;
-            fire_x[i] = (int16_t)cx; fire_y[i] = (int16_t)cy; fire_trail[i] = 5u;
-            for (slot = 0; slot < 72u && made < count; ++slot) if (!vis_sparks[slot].live) {
-                uint32_t angle = made * 1024u / count + (vis_rand() & 15u);
-                uint32_t speed = 2u + vis_rand() % (i == 0u ? 5u : 4u);
-                vis_sparks[slot].x = (int16_t)(cx * 16); vis_sparks[slot].y = (int16_t)(cy * 16);
-                vis_sparks[slot].vx = (int16_t)((icos(angle) * (int32_t)speed) >> 11);
-                vis_sparks[slot].vy = (int16_t)((isin(angle) * (int32_t)speed) >> 11);
-                vis_sparks[slot].age = 0; vis_sparks[slot].life = (uint8_t)(34u + vis_rand() % 25u);
-                vis_sparks[slot].colour = (uint8_t)i; vis_sparks[slot].live = 1; made++;
-            }
-            active += made; burst_wait[i] = (uint8_t)(i == 0u ? 10u : 7u);
+    uint32_t i;
+    for (i = 0; i < VIS_FIREWORKS; ++i) {
+        vis_firework_t *f = &vis_fireworks[i];
+        if (f->live) {
+            f->timbre = (uint8_t)clamp(vis_note_timbre(f->note) / 4, 0, 255);
+            if (++f->age >= f->life) f->live = 0;
         }
+    }
+    for (i = 0; i < VIS_SPARKS; ++i) {
+        vis_spark_t *p = &vis_sparks[i];
+        vis_firework_t *f;
+        int32_t spectral;
+        if (!p->live) continue;
+        f = &vis_fireworks[p->group];
+        spectral = f->live ? f->timbre : 0;
+        /* The note's harmonic energy changes expansion and gravity while it sounds. */
+        p->x = (int16_t)(p->x + p->vx + (p->vx * spectral / 1800));
+        p->y = (int16_t)(p->y + p->vy);
+        p->vy = (int16_t)(p->vy + 2 - spectral / 160);
+        if (++p->age >= p->life || p->y > 258 * 16 ||
+            p->x < -12 * 16 || p->x > 252 * 16)
+            p->live = 0;
     }
 }
 static void vis_whitecap(void)
@@ -851,35 +930,44 @@ static void vis_media98(void)
 }
 static void vis_fireworks(void)
 {
-    static const uint16_t col[3][3] = {
-        {RGB(255, 104, 42), RGB(255, 177, 54), RGB(255, 232, 126)},
-        {RGB(255, 70, 112), RGB(255, 112, 174), RGB(255, 210, 220)},
-        {RGB(48, 210, 255), RGB(105, 154, 255), RGB(210, 226, 255)}
+    static const uint16_t col[12][3] = {
+        {RGB(255,72,42),RGB(255,160,54),RGB(255,232,126)},
+        {RGB(255,70,112),RGB(255,130,174),RGB(255,210,220)},
+        {RGB(255,130,40),RGB(255,180,70),RGB(255,238,160)},
+        {RGB(255,70,210),RGB(255,140,230),RGB(255,220,250)},
+        {RGB(180,90,255),RGB(205,160,255),RGB(238,220,255)},
+        {RGB(110,100,255),RGB(155,170,255),RGB(220,228,255)},
+        {RGB(48,170,255),RGB(105,205,255),RGB(210,238,255)},
+        {RGB(48,220,210),RGB(120,245,230),RGB(220,255,250)},
+        {RGB(80,220,140),RGB(150,255,180),RGB(230,255,230)},
+        {RGB(190,240,60),RGB(225,255,130),RGB(255,255,220)},
+        {RGB(255,190,50),RGB(255,220,120),RGB(255,250,210)},
+        {RGB(255,110,50),RGB(255,180,100),RGB(255,235,200)}
     };
     static const uint8_t bx[13] = {0, 15, 34, 53, 72, 91, 111, 132, 151, 171, 191, 211, 229};
     static const uint8_t bw[13] = {17, 15, 18, 14, 18, 17, 20, 17, 18, 18, 17, 18, 11};
     static const uint8_t bh[13] = {45, 29, 37, 58, 33, 47, 27, 39, 60, 34, 48, 31, 54};
     uint32_t i, j, beat = vis_beat_q8();
     cv_rect(0, 0, 240, 240, RGB(8, 17, 43));
-    /* Deep blue sky, distant cloud bands and twinkling stars. */
     for (i = 0; i < 7u; ++i) { int32_t y = 112 + (int32_t)i * 8; cv_line(0, y, 239, y, i & 1u ? RGB(28, 43, 79) : RGB(35, 49, 87)); }
     for (i = 0; i < 42u; ++i) {
         int32_t x = (int32_t)((i * 67u + 19u) % 237u) + 1, y = (int32_t)((i * 43u + 11u) % 145u) + 3;
         if (((i * 13u + beat / 24u) & 7u) < 5u) { uint16_t sc = i % 5u == 0u ? RGB(255, 220, 170) : RGB(150, 202, 245); cv_pset(x, y, sc); if (i % 9u == 0u) cv_line(x - 2, y, x + 2, y, sc); }
     }
-    /* Short launch trails connect each frequency band to its burst. */
-    for (i = 0; i < 3u; ++i) if (fire_trail[i]) {
-        int32_t x = fire_x[i], y = fire_y[i];
-        cv_line(x, 224, x, y + 5, RGB(116, 151, 191)); cv_line(x + 1, 224, x + 1, y + 5, RGB(205, 222, 245)); cv_pset(x, y + 4, C_WHITE);
+    for (i = 0; i < VIS_FIREWORKS; ++i) if (vis_fireworks[i].live) {
+        vis_firework_t *f = &vis_fireworks[i];
+        cv_line(f->x, 224, f->x, f->y + 5, RGB(116, 151, 191));
+        cv_line(f->x + 1, 224, f->x + 1, f->y + 5, RGB(205, 222, 245));
+        cv_pset(f->x, f->y + 4, C_WHITE);
     }
-    for (i = 0; i < 72u; ++i) if (vis_sparks[i].live) {
-        vis_spark_t *p = &vis_sparks[i]; uint16_t c = col[p->colour % 3u][(p->age / 9u) % 3u];
+    for (i = 0; i < VIS_SPARKS; ++i) if (vis_sparks[i].live) {
+        vis_spark_t *p = &vis_sparks[i];
+        uint16_t c = col[p->colour % 12u][(p->age / 9u) % 3u];
         int32_t x = p->x / 16, y = p->y / 16, tx = x - p->vx / 18, ty = y - p->vy / 18;
         cv_line(tx, ty, x, y, c);
         if (p->age < 7u) { cv_line(x - 2, y, x + 2, y, C_WHITE); cv_line(x, y - 2, x, y + 2, C_WHITE); }
         else if ((p->age & 3u) == 0u) cv_pset(x, y, C_WHITE);
     }
-    /* Layered city silhouette with warm, flickering windows. */
     for (i = 0; i < 13u; ++i) {
         int32_t x = bx[i], y = 224 - bh[i], w = bw[i];
         cv_rect(x, y, w, bh[i], i & 1u ? RGB(16, 25, 52) : RGB(12, 21, 46));
