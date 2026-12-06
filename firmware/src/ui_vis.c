@@ -668,7 +668,12 @@ static void vis_vaporwave(void)
 #define VIS_FIREWORKS 8u
 #define VIS_SPARKS 72u
 typedef struct { int16_t x, y, vx, vy; uint8_t age, life, colour, group, live; } vis_spark_t;
-typedef struct { int16_t x, y; uint8_t note, velocity, age, life, live, timbre; } vis_firework_t;
+typedef struct {
+    int16_t x, y;
+    uint8_t track, note, velocity, age, life, live;
+    uint8_t model, harmonics, tone, morph, decay, lpg, aux;
+    uint8_t spectral, modulation, held_frames, held;
+} vis_firework_t;
 static vis_spark_t vis_sparks[VIS_SPARKS];
 static vis_firework_t vis_fw_groups[VIS_FIREWORKS];
 static uint32_t vis_rng = 0x6D2B79F5u;
@@ -716,39 +721,59 @@ static int32_t vis_note_timbre(uint8_t note)
 static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
 {
     uint32_t i, g = VIS_FIREWORKS, oldest = 0;
-    (void)track;
+    track_t *t;
+    vis_firework_t *f;
     for (i = 0; i < VIS_FIREWORKS; ++i) {
         if (!vis_fw_groups[i].live) { g = i; break; }
         if (vis_fw_groups[i].age > vis_fw_groups[oldest].age) oldest = i;
     }
     if (g == VIS_FIREWORKS) g = oldest;               /* replace only the oldest visual, never the sound */
-    {
-        vis_firework_t *f = &vis_fw_groups[g];
-        f->note = note;
-        f->velocity = velocity;
-        f->age = 0;
-        f->life = 58u;
-        f->live = 1;
-        f->timbre = 0;
-        /* Pitch gives each chord tone its own launch position. */
-        f->x = (int16_t)(24 + (uint32_t)note * 192u / 127u);
-        f->y = (int16_t)(132 - (int32_t)note * 78 / 127);
-    }
-    /* Eight radial sparks per note: 8 notes can coexist within the 72 slots. */
+    f = &vis_fw_groups[g];
+    f->track = (uint8_t)(track % NPART);
+    f->note = note;
+    f->velocity = velocity;
+    f->age = 0;
+    f->life = 58u;
+    f->live = 1;
+    f->held_frames = 0;
+    f->held = 0;
+    /* Snapshot the Plaits recipe at note-on. The live LFO and voice envelope
+       are sampled separately below, so modulation keeps moving during a note. */
+    fm1_irq_off();
+    t = &trk[f->track];
+    f->model = (uint8_t)clamp(t->p[P_E0], 0, 22);
+    f->harmonics = (uint8_t)clamp(t->p[P_E1], 0, 127);
+    f->tone = (uint8_t)clamp(t->p[P_E2], 0, 127);
+    f->morph = (uint8_t)clamp(t->p[P_E3], 0, 127);
+    f->decay = (uint8_t)clamp(t->p[P_E4], 0, 127);
+    f->lpg = (uint8_t)clamp(t->p[P_E5], 0, 127);
+    f->aux = (uint8_t)clamp(t->p[P_E6], 0, 127);
+    fm1_irq_on();
+    f->spectral = f->modulation = 0;
+    /* Map the useful musical range across the whole screen. MIDI 24 is
+       hard left; MIDI 84 is hard right. This puts ordinary bass notes in
+       the previously empty left third instead of crowding them near centre. */
+    f->x = (int16_t)(8 + clamp((int32_t)note - 24, 0, 60) * 224 / 60);
+    f->y = (int16_t)clamp(132 - ((int32_t)note - 24) * 78 / 60, 42, 132);
+
+    /* One radial burst per note. Timbre/model alter its geometry; velocity
+       controls its energy. More sparks are still part of this one explosion. */
     {
         uint32_t made = 0, slot;
         for (slot = 0; slot < VIS_SPARKS && made < 8u; ++slot) {
             vis_spark_t *p = &vis_sparks[slot];
             uint32_t angle, speed;
             if (p->live && p->group != g) continue;
-            angle = made * 128u + (vis_rand() & 31u);
-            speed = 3u + (velocity * 5u / 127u) + vis_rand() % 3u;
-            p->x = (int16_t)(vis_fw_groups[g].x * 16);
-            p->y = (int16_t)(vis_fw_groups[g].y * 16);
+            angle = made * 128u + (vis_rand() & (15u + f->morph / 4u)) +
+                    (uint32_t)f->model * 11u;
+            speed = 2u + velocity * 5u / 127u + vis_rand() % 3u +
+                    f->harmonics / 48u + f->tone / 64u;
+            p->x = (int16_t)(f->x * 16);
+            p->y = (int16_t)(f->y * 16);
             p->vx = (int16_t)((icos(angle) * (int32_t)speed) >> 11);
             p->vy = (int16_t)((isin(angle) * (int32_t)speed) >> 11);
             p->age = 0;
-            p->life = 52u;
+            p->life = (uint8_t)(42u + f->decay / 2u);
             p->colour = (uint8_t)(note % 12u);
             p->group = (uint8_t)g;
             p->live = 1;
@@ -763,21 +788,68 @@ static void vis_fireworks_update(void)
     for (i = 0; i < VIS_FIREWORKS; ++i) {
         vis_firework_t *f = &vis_fw_groups[i];
         if (f->live) {
-            f->timbre = (uint8_t)clamp(vis_note_timbre(f->note) / 4, 0, 255);
+            track_t *t;
+            int32_t lfo, depth, gate = 0, env = 0;
+            uint32_t v;
+            fm1_irq_off();
+            t = &trk[f->track % NPART];
+            lfo = (int32_t)(((int64_t)t->lfo_val * t->lfo_fade) >> 15);
+            depth = (t->p[P_LD_PIT] < 0 ? -t->p[P_LD_PIT] : t->p[P_LD_PIT]) +
+                    (t->p[P_LD_FLT] < 0 ? -t->p[P_LD_FLT] : t->p[P_LD_FLT]) +
+                    (t->p[P_LD_SHP] < 0 ? -t->p[P_LD_SHP] : t->p[P_LD_SHP]) +
+                    (t->p[P_LD_AMP] < 0 ? -t->p[P_LD_AMP] : t->p[P_LD_AMP]);
+            for (v = 0; v < NVOICE; ++v) {
+                voice_t *voice = &t->v[v];
+                if (voice->active && voice->note == f->note) {
+                    gate |= voice->gate;
+                    if (voice->env_out > env) env = voice->env_out;
+                }
+            }
+            fm1_irq_on();
+            if (gate) {
+                if (f->held_frames < 255u) f->held_frames++;
+                f->held = 1;
+                f->life = (uint8_t)clamp(58 + f->held_frames / 2u, 58, 180);
+            } else if (f->held) {
+                uint32_t k;
+                uint32_t extra = (uint32_t)clamp(12 + f->held_frames / 3u, 12, 72);
+                f->held = 0;
+                /* A longer-held note leaves a longer, more lingering trail. */
+                for (k = 0; k < VIS_SPARKS; ++k)
+                    if (vis_sparks[k].live && vis_sparks[k].group == i) {
+                        uint32_t end = (uint32_t)vis_sparks[k].age + extra;
+                        if (end > vis_sparks[k].life)
+                            vis_sparks[k].life = (uint8_t)(end > 255u ? 255u : end);
+                    }
+            }
+            {
+                int32_t la = lfo < 0 ? -lfo : lfo;
+                f->modulation = (uint8_t)clamp(la * depth / (32767 * 2), 0, 255);
+            }
+            /* The summed FFT provides the evolving acoustic colour; Plaits
+               HARM/TIMBRE/MORPH and the live envelope/LFO make each recipe
+               visibly distinct even when two notes share a pitch class. */
+            f->spectral = (uint8_t)clamp((vis_note_timbre(f->note) / 4 +
+                f->harmonics / 2 + f->tone + f->morph / 2 +
+                f->lpg / 3 + f->modulation / 2 + env / 512) / 3, 0, 255);
             if (++f->age >= f->life) f->live = 0;
         }
     }
     for (i = 0; i < VIS_SPARKS; ++i) {
         vis_spark_t *p = &vis_sparks[i];
         vis_firework_t *f;
-        int32_t spectral;
+        int32_t spectral, bend;
         if (!p->live) continue;
         f = &vis_fw_groups[p->group];
-        spectral = f->live ? f->timbre : 0;
-        /* The note's harmonic energy changes expansion and gravity while it sounds. */
-        p->x = (int16_t)(p->x + p->vx + (p->vx * spectral / 1800));
+        spectral = f->spectral;
+        bend = ((int32_t)(f->model % 5u) - 2) * f->morph / 96;
+        /* Harmonics/timbre change expansion; model and MORPH bend the burst;
+           live LFO/envelope modulation adds movement instead of a fixed preset. */
+        p->x = (int16_t)(p->x + p->vx + p->vx * spectral / 1800 +
+                         p->vy * bend / 24 + p->vx * f->modulation / 2400);
         p->y = (int16_t)(p->y + p->vy);
-        p->vy = (int16_t)(p->vy + 2 - spectral / 160);
+        p->vy = (int16_t)(p->vy + 2 - spectral / 160 + f->modulation / 96 +
+                          ((int32_t)(f->model % 3u) - 1));
         if (++p->age >= p->life || p->y > 258 * 16 ||
             p->x < -12 * 16 || p->x > 252 * 16)
             p->live = 0;
@@ -970,7 +1042,10 @@ static void vis_fireworks(void)
     }
     for (i = 0; i < VIS_SPARKS; ++i) if (vis_sparks[i].live) {
         vis_spark_t *p = &vis_sparks[i];
-        uint16_t c = col[p->colour % 12u][(p->age / 9u) % 3u];
+        vis_firework_t *f = &vis_fw_groups[p->group];
+        uint32_t palette = (p->colour + f->model + f->spectral / 48u) % 12u;
+        uint32_t shade = (p->age / (6u + f->velocity / 32u)) % 3u;
+        uint16_t c = col[palette][shade];
         int32_t x = p->x / 16, y = p->y / 16, tx = x - p->vx / 18, ty = y - p->vy / 18;
         cv_line(tx, ty, x, y, c);
         if (p->age < 7u) { cv_line(x - 2, y, x + 2, y, C_WHITE); cv_line(x, y - 2, x, y + 2, C_WHITE); }
