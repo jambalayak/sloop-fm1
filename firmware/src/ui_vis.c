@@ -41,6 +41,9 @@ static int vis_shown(void) { return vis_on && !ui.home && !ui.menu && cur_page()
 static void vis_open(void)
 {
     vis_on = 1;
+    fm1_irq_off();
+    vis_event_reset();
+    fm1_irq_on();
     vis_name_t = 30;
     ui.force = 1;
 }
@@ -145,6 +148,7 @@ static void vis_seg(int32_t x, int32_t y, int32_t w, int32_t h, int32_t t, int c
 
 /* ---- the frame's data ---- */
 extern uint8_t vis_event_pop(uint8_t *track, uint8_t *note, uint8_t *velocity);
+extern void vis_event_reset(void);
 static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity);
 /* beats since PLAY in 1/256 (stopped: a free count at the tempo, for what moves anyway) */
 static uint32_t vis_beat_q8(void)
@@ -211,7 +215,7 @@ static void vis_update(void)
 {
     uint32_t i, w, hit, now = fm1_ms;
     int32_t pk[4], mpk = 0;
-    uint8_t events[VIS_EVENT_N][3], nevent = 0, et, en, ev;
+    uint8_t events[16][3], nevent = 0, et, en, ev;
     /* the scope: the last 512 frames (left, right) */
     w = scope_w;
     for (i = 0; i < VIS_FFT; i++) {
@@ -229,15 +233,16 @@ static void vis_update(void)
     pk[3] = 0;                         /* HORATIO has no drum meter or drum voices. */
     hit = vis_hit;
     vis_hit = 0;
-    while (nevent < VIS_EVENT_N && vis_event_pop(&et, &en, &ev)) {
+    while (nevent < 16u && vis_event_pop(&et, &en, &ev)) {
         events[nevent][0] = et;
         events[nevent][1] = en;
         events[nevent][2] = ev;
         nevent++;
     }
     fm1_irq_on();
-    for (i = 0; i < nevent; ++i)
-        vis_firework_enqueue(events[i][0], events[i][1], events[i][2]);
+    if (vis_style % VIS_N == 2u)
+        for (i = 0; i < nevent; ++i)
+            vis_firework_enqueue(events[i][0], events[i][1], events[i][2]);
     for (i = 0; i < 4u; i++) {
         int32_t v = trk_level(i) && !trk[i].p[P_MUTE] ? vis_lvl(pk[i]) : 0;   /* (as the TRACKS meters) */
         vs.lvl[i] = (int16_t)v;
@@ -676,16 +681,19 @@ static int32_t vis_note_timbre(uint8_t note)
 {
     uint32_t h, i;
     int32_t sum = 0, weight = 0;
-    uint32_t bin = (uint32_t)(440.0f * 512.0f / 22050.0f *
-                              (note >= 69u ? (1u << ((note - 69u) / 12u)) : 1u));
+    uint32_t bin, diff;
     /* Avoid floating point in the frame loop: semitone pitch is approximated
        by a compact equal-temperament lookup around A4. */
     static const uint16_t semitone[12] = {1000,1059,1122,1189,1259,1335,1414,1498,1587,1682,1782,1888};
-    uint32_t oct = note >= 69u ? (note - 69u) / 12u : (69u - note) / 12u;
-    uint32_t st = note >= 69u ? (note - 69u) % 12u : (12u - (69u - note) % 12u) % 12u;
-    bin = 10u * semitone[st] / 1000u;
-    if (note >= 69u) bin <<= oct;
-    else bin = bin > oct ? bin >> oct : 1u;
+    diff = note >= 69u ? (uint32_t)note - 69u : 69u - (uint32_t)note;
+    {
+        uint32_t oct = diff / 12u, st = diff % 12u;
+        bin = note >= 69u ? 10u * semitone[st] / 1000u :
+                            10u * 1000u / semitone[st];
+        if (note >= 69u) bin <<= oct;
+        else bin = oct < 16u ? bin >> oct : 1u;
+        if (!bin) bin = 1u;
+    }
     for (h = 1u; h <= 4u; ++h) {
         uint32_t target = bin * h, band = 31u;
         for (i = 0; i < 32u; ++i)
@@ -924,7 +932,7 @@ static void vis_fireworks(void)
     static const uint16_t col[12][3] = {
         {RGB(255,72,42),RGB(255,160,54),RGB(255,232,126)},
         {RGB(255,70,112),RGB(255,130,174),RGB(255,210,220)},
-        {255,RGB(255,180,70),RGB(255,238,160)},
+        {RGB(255,130,40),RGB(255,180,70),RGB(255,238,160)},
         {RGB(255,70,210),RGB(255,140,230),RGB(255,220,250)},
         {RGB(180,90,255),RGB(205,160,255),RGB(238,220,255)},
         {RGB(110,100,255),RGB(155,170,255),RGB(220,228,255)},
