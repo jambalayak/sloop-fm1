@@ -1061,7 +1061,8 @@ static void vis_fireworks(void)
         int32_t x = p->x / 16, y = p->y / 16;
         int32_t mx = x - p->vx / 7, my = y - p->vy / 7;
         int32_t tx = x - p->vx / 3, ty = y - p->vy / 3;
-        /* Bright moving head, luminous body and a dimmer tapered tail. */
+        /* Bright moving head, luminous body and a dimmer tapered tail.
+           All twelve trails belong to this note's single radial firework. */
         cv_line(tx, ty, mx, my, col[palette][0]);
         cv_line(mx, my, x, y, c);
         if (p->age < 5u) cv_pset(x, y, C_WHITE);
