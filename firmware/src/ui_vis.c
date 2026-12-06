@@ -776,6 +776,19 @@ static void vis_media98(void)
         cv_rect(0, (int32_t)k, 240, 1, RGB(15, 24, 48));
     cv_rect(5, 22, 230, 1, RGB(35, 54, 92));
     cv_rect(5, 217, 230, 1, RGB(35, 54, 92));
+    /* Receding holographic deck: converging perspective lines and layered
+       horizon bands create a real sense of depth behind the live geometry. */
+    for (k = 0; k < 7u; ++k) {
+        int32_t y = 148 + (int32_t)(k * k * 2u);
+        cv_line(0, 126, 120 - (int32_t)k * 25, y, RGB(22, 52, 100));
+        cv_line(240, 126, 120 + (int32_t)k * 25, y, RGB(22, 52, 100));
+        cv_line(0, y, 239, y, k & 1u ? RGB(18, 38, 78) : RGB(27, 45, 90));
+    }
+    /* Fine vertical vanishing-point rays read as a reflective glass floor. */
+    for (k = 0; k < 9u; ++k) {
+        int32_t x = (int32_t)k * 30;
+        cv_line(120, 126, x, 218, RGB(17, 35, 72));
+    }
 #endif
     for (i = 0; i < 3u; ++i) {
         int32_t px = 120, py = 120;
@@ -802,6 +815,29 @@ static void vis_media98(void)
             px = x; py = y;
         }
     }
+#ifdef HORATIO_PLAITS
+    /* A dimensional energy core: dark cast shadow, stacked glass shells,
+       offset specular highlight and a bright lower rim.  Bass swells its size. */
+    {
+        int32_t r = 18 + bass / 95;
+        int32_t y = 119 + (int32_t)(isin(beat * 2u) * 3 >> 15);
+        vis_ellipse(123, y + r / 2 + 5, r + 7, r / 3 + 3, RGB(3, 5, 20));
+        vis_ellipse(120, y, r + 5, r + 5, RGB(28, 22, 82));
+        vis_ellipse(120, y - 1, r + 2, r + 2, RGB(54, 42, 132));
+        vis_ellipse(120, y, r - 1, r - 1, RGB(18, 31, 83));
+        vis_ellipse(120, y + 3, r - 5, r - 8, RGB(10, 18, 52));
+        vis_circle(120, y, r + 5, RGB(74, 135, 220));
+        vis_circle(120, y, r + 2, RGB(36, 218, 238));
+        vis_circle(120, y, r - 2, RGB(93, 80, 190));
+        cv_line(120 - r / 2, y - r / 2, 120 + r / 3, y - r / 2, RGB(155, 238, 255));
+        cv_line(120 - r / 2 - 2, y - r / 2 + 2, 120 - r / 3, y - r / 2 + 2, RGB(76, 145, 232));
+        cv_line(120 - r / 3, y + r / 2 - 2, 120 + r / 2, y + r / 2 - 2, RGB(40, 190, 224));
+        /* Floating depth markers and tiny lens glints. */
+        cv_line(120 - r - 12, y, 120 - r - 5, y, RGB(92, 114, 224));
+        cv_line(120 + r + 5, y - 3, 120 + r + 12, y - 3, RGB(76, 211, 244));
+        cv_pset(120 - r / 2, y - r / 2, C_WHITE);
+    }
+#endif
     /* Treble transients become fine spokes and glittering points. */
     for (i = 0; i < 18u; ++i) {
         uint32_t a = beat * 5u + i * 1024u / 18u;
