@@ -670,7 +670,7 @@ static void vis_fireworks_update(void)
         vis_spark_t *p = &vis_sparks[i];
         if (!p->live) continue;
         p->x = (int16_t)(p->x + p->vx); p->y = (int16_t)(p->y + p->vy); p->vy = (int16_t)(p->vy + 2);
-        if (++p->age >= p->life || p->y > 258 || p->x < -12 || p->x > 252) p->live = 0; else active++;
+        if (++p->age >= p->life || p->y > 258 * 16 || p->x < -12 * 16 || p->x > 252 * 16) p->live = 0; else active++;
     }
     /* Bass, mids and treble launch distinct shells into different parts of the sky. */
     for (i = 0; i < 3u && active < 64u; ++i) {
