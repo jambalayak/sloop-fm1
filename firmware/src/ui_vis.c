@@ -9,6 +9,7 @@
  * (voice.c vis_hit) and the transport clock. Everything is drawn in the main loop, every other frame, in two
  * bands of 120 rows (the canvas holds 120): no cost to the audio. */
 #define VIS_N 3u
+extern void vis_event_reset(void);
 static const char *const VIS_NAME[VIS_N] = {"WHITECAP", "MEDIA PLAYER 98", "FIREWORKS"};
 /* vis_on, vis_shown_last, vis_name_t: ui_draw.c; vis_style: panel.c (kept with the settings) */
 #define VIS_FFT 512u
