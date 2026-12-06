@@ -666,7 +666,7 @@ static void vis_vaporwave(void)
 /* One visual firework is created for each note-on event. Each group is
  * drawn as a single expanding burst, not a cluster of separate launches. */
 #define VIS_FIREWORKS 8u
-#define VIS_SPARKS 48u
+#define VIS_SPARKS 96u
 typedef struct { int16_t x, y, vx, vy; uint8_t age, life, colour, group, live; } vis_spark_t;
 typedef struct {
     int16_t x, y;
@@ -756,24 +756,24 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
     f->x = (int16_t)(8 + clamp((int32_t)note - 24, 0, 60) * 224 / 60);
     f->y = (int16_t)clamp(132 - ((int32_t)note - 24) * 78 / 60, 42, 132);
 
-    /* One radial burst per note. Timbre/model alter its geometry; velocity
-       controls its energy. More sparks are still part of this one explosion. */
+    /* One firework per note: a dense radial spray of individual burning stars.
+       Their varied angles, speeds and lifetimes form one coherent explosion. */
     {
         uint32_t made = 0, slot;
-        for (slot = 0; slot < VIS_SPARKS && made < 6u; ++slot) {
+        for (slot = 0; slot < VIS_SPARKS && made < 12u; ++slot) {
             vis_spark_t *p = &vis_sparks[slot];
             uint32_t angle, speed;
             if (p->live && p->group != g) continue;
-            angle = made * 1024u / 6u + (vis_rand() & (7u + f->morph / 8u)) +
+            angle = made * 1024u / 12u + (vis_rand() & (19u + f->morph / 5u)) +
                     (uint32_t)f->model * 11u;
-            speed = 2u + velocity * 5u / 127u + vis_rand() % 3u +
-                    f->harmonics / 48u + f->tone / 64u;
+            speed = 3u + velocity * 6u / 127u + vis_rand() % 4u +
+                    f->harmonics / 36u + f->tone / 52u;
             p->x = (int16_t)(f->x * 16);
             p->y = (int16_t)(f->y * 16);
             p->vx = (int16_t)((icos(angle) * (int32_t)speed) >> 11);
             p->vy = (int16_t)((isin(angle) * (int32_t)speed) >> 11);
             p->age = 0;
-            p->life = (uint8_t)(42u + f->decay / 2u);
+            p->life = (uint8_t)(30u + f->decay / 3u + (vis_rand() % 12u));
             p->colour = (uint8_t)(note % 12u);
             p->group = (uint8_t)g;
             p->live = 1;
@@ -1042,11 +1042,16 @@ static void vis_fireworks(void)
         uint32_t palette = (f->note % 12u + f->model + f->spectral / 48u) % 12u;
         int32_t radius = 2 + (int32_t)f->age * 2 / 3;
         uint16_t halo = col[palette][f->age < 10u ? 2u : f->age < 26u ? 1u : 0u];
-        /* One expanding spherical shell marks the single explosion. There is
-           no persistent launch trail, which previously read as extra rockets. */
-        vis_circle(f->x, f->y, radius, halo);
-        if (f->age < 8u)
-            vis_ellipse(f->x, f->y, 2 + (int32_t)f->age / 2, 2 + (int32_t)f->age / 2, C_WHITE);
+        /* A brief hot ignition flash, then the individual sparks define the burst.
+           No expanding circles: the firework is made from its flying stars. */
+        if (f->age < 3u) {
+            int32_t flash = 2 + (int32_t)(2u - f->age);
+            cv_line(f->x - flash, f->y, f->x + flash, f->y, C_WHITE);
+            cv_line(f->x, f->y - flash, f->x, f->y + flash, C_WHITE);
+            cv_line(f->x - flash, f->y - flash, f->x + flash, f->y + flash, halo);
+            cv_line(f->x - flash, f->y + flash, f->x + flash, f->y - flash, halo);
+            cv_pset(f->x, f->y, C_WHITE);
+        }
     }
     for (i = 0; i < VIS_SPARKS; ++i) if (vis_sparks[i].live) {
         vis_spark_t *p = &vis_sparks[i];
@@ -1054,10 +1059,14 @@ static void vis_fireworks(void)
         uint32_t palette = (p->colour + f->model + f->spectral / 48u) % 12u;
         uint32_t shade = (p->age / (6u + f->velocity / 32u)) % 3u;
         uint16_t c = col[palette][shade];
-        int32_t x = p->x / 16, y = p->y / 16, tx = x - p->vx / 18, ty = y - p->vy / 18;
-        cv_line(tx, ty, x, y, c);
-        if (p->age < 7u) { cv_line(x - 2, y, x + 2, y, C_WHITE); cv_line(x, y - 2, x, y + 2, C_WHITE); }
-        else if ((p->age & 3u) == 0u) cv_pset(x, y, C_WHITE);
+        int32_t x = p->x / 16, y = p->y / 16;
+        int32_t mx = x - p->vx / 7, my = y - p->vy / 7;
+        int32_t tx = x - p->vx / 3, ty = y - p->vy / 3;
+        /* Bright moving head, luminous body and a dimmer tapered tail. */
+        cv_line(tx, ty, mx, my, col[palette][0]);
+        cv_line(mx, my, x, y, c);
+        if (p->age < 5u) cv_pset(x, y, C_WHITE);
+        else if ((p->age & 2u) == 0u) cv_pset(x, y, col[palette][2]);
     }
     for (i = 0; i < 13u; ++i) {
         int32_t x = bx[i], y = 224 - bh[i], w = bw[i];
