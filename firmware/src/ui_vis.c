@@ -241,9 +241,10 @@ static void vis_update(void)
         nevent++;
     }
     fm1_irq_on();
-    if (vis_style % VIS_N == 2u)
-        for (i = 0; i < nevent; ++i)
-            vis_firework_enqueue(events[i][0], events[i][1], events[i][2]);
+    /* Every style receives the same note-on stream: one event per actual note,
+       including each member of a chord. The style only changes how it is drawn. */
+    for (i = 0; i < nevent; ++i)
+        vis_firework_enqueue(events[i][0], events[i][1], events[i][2]);
     for (i = 0; i < 4u; i++) {
         int32_t v = trk_level(i) && !trk[i].p[P_MUTE] ? vis_lvl(pk[i]) : 0;   /* (as the TRACKS meters) */
         vs.lvl[i] = (int16_t)v;
@@ -767,9 +768,11 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
     f->x = (int16_t)(8 + clamp((int32_t)note - 24, 0, 60) * 224 / 60);
     f->y = (int16_t)clamp(132 - ((int32_t)note - 24) * 78 / 60, 42, 132);
 
-    /* One firework per note: a dense radial spray of individual burning stars.
-       Their varied angles, speeds and lifetimes form one coherent explosion. */
-    {
+    /* Only FIREWORKS allocates spark particles. WHITECAP and MEDIA PLAYER 98
+       use this same note record for their own per-note geometry and colour. */
+    if (vis_style % VIS_N == 2u) {
+      /* One radial spray per note-on; chords get one spray per note. */
+      {
         uint32_t made = 0, slot;
         for (slot = 0; slot < VIS_SPARKS && made < 12u; ++slot) {
             vis_spark_t *p = &vis_sparks[slot];
@@ -790,6 +793,7 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
             p->live = 1;
             made++;
         }
+      }
     }
 }
 
@@ -861,6 +865,7 @@ static void vis_fireworks_update(void)
             if (++f->age >= f->life) f->live = 0;
         }
     }
+    if (vis_style % VIS_N != 2u) return; /* note envelopes still update for the other styles */
     for (i = 0; i < VIS_SPARKS; ++i) {
         vis_spark_t *p = &vis_sparks[i];
         vis_firework_t *f;
@@ -889,6 +894,85 @@ static void vis_fireworks_update(void)
         if (++p->age >= p->life) p->live = 0;
     }
 }
+/* Shared note colour: register gives the family (bass / mid / treble), while
+ * spectral character and live modulation lift or deepen that note's colour. */
+static uint16_t vis_note_colour(const vis_firework_t *f)
+{
+    static const uint16_t low[3] = {RGB(255, 142, 42), RGB(255, 190, 62), RGB(255, 226, 112)};
+    static const uint16_t mid[3] = {RGB(255, 66, 112), RGB(255, 94, 164), RGB(255, 150, 190)};
+    static const uint16_t high[3] = {RGB(44, 198, 255), RGB(82, 132, 255), RGB(164, 124, 255)};
+    const uint16_t *family = f->note < 48u ? low : (f->note < 67u ? mid : high);
+    uint32_t shade = (f->spectral / 86u + f->model + f->preset) % 3u;
+    int32_t lift = clamp((int32_t)f->spectral / 3 + (int32_t)f->modulation / 4, 0, 150);
+    return mix565(family[shade], C_WHITE, lift);
+}
+
+/* Note strength follows the actual voice envelope while held, then the real
+ * release tail. This is shared by every visualiser, not a global FFT trigger. */
+static int32_t vis_note_strength(const vis_firework_t *f)
+{
+    int32_t level = (int32_t)f->velocity * (76 + (int32_t)f->envelope * 180 / 255) / 127;
+    if (f->released) {
+        uint32_t remain = f->life > f->age ? f->life - f->age : 0u;
+        uint32_t total = 16u + f->release / 6u;
+        level = level * (int32_t)(remain > total ? total : remain) / (int32_t)total;
+    }
+    return clamp(level, 0, 255);
+}
+
+/* WHITECAP turns each note into a coloured disturbance in the wire mesh.
+ * Lower notes sit low and spread broadly; high notes form tighter, quicker nodes. */
+static void vis_whitecap_notes(void)
+{
+    uint32_t i, beat = vis_beat_q8();
+    for (i = 0; i < VIS_FIREWORKS; ++i) {
+        const vis_firework_t *f = &vis_fw_groups[i];
+        int32_t x, y, strength, radius, pulse;
+        uint16_t c, dim;
+        if (!f->live) continue;
+        strength = vis_note_strength(f);
+        if (strength < 2) continue;
+        x = 8 + clamp((int32_t)f->note - 24, 0, 60) * 224 / 60;
+        y = clamp(194 - ((int32_t)f->note - 24) * 2, 48, 194);
+        pulse = f->held ? (int32_t)(isin(beat * (2u + f->model % 3u) + i * 97u) + 32768) / 65535 : 0;
+        radius = 3 + strength / (f->note < 48u ? 18 : (f->note < 67u ? 24 : 32)) + pulse / 2;
+        c = vis_note_colour(f);
+        dim = mix565(RGB(5, 8, 24), c, strength);
+        vis_circle(x, y, radius + (int32_t)(f->age % 5u), dim);
+        vis_circle(x, y, radius, c);
+        cv_line(x, y, x, 120, mix565(RGB(5, 8, 24), c, strength / 2));
+        cv_pset(x, y, C_WHITE);
+    }
+}
+
+/* MEDIA PLAYER 98 gives every note its own glass orbit. Velocity controls its
+ * size, timbre its colour/shape, and the note envelope its luminous intensity. */
+static void vis_media98_notes(void)
+{
+    uint32_t i, beat = vis_beat_q8();
+    for (i = 0; i < VIS_FIREWORKS; ++i) {
+        const vis_firework_t *f = &vis_fw_groups[i];
+        int32_t x, y, strength, rx, ry, a, px, py;
+        uint16_t c, dim;
+        if (!f->live) continue;
+        strength = vis_note_strength(f);
+        if (strength < 2) continue;
+        x = 12 + clamp((int32_t)f->note - 24, 0, 60) * 216 / 60;
+        y = clamp(190 - ((int32_t)f->note - 24) * 2, 54, 190);
+        rx = 4 + strength / 12 + f->spectral / 24 + f->harmonics / 32;
+        ry = 3 + strength / 18 + f->morph / 24;
+        a = (int32_t)(beat * (3u + f->model % 4u) + f->age * (2u + f->preset % 5u) + i * 113u);
+        c = vis_note_colour(f);
+        dim = mix565(RGB(4, 8, 26), c, strength);
+        vis_circle(x, y, rx, dim);
+        vis_ellipse(x, y, 2 + rx / 3, 2 + ry / 3, mix565(RGB(4, 8, 26), c, strength / 2));
+        px = x + (icos((uint32_t)a) * rx >> 15);
+        py = y + (isin((uint32_t)a) * ry >> 15);
+        cv_line(x, y, px, py, c);
+        cv_pset(px, py, C_WHITE);
+    }
+}
+
 static void vis_whitecap(void)
 {
     static const uint16_t mesh[9] = {
@@ -939,6 +1023,7 @@ static void vis_whitecap(void)
         int32_t r = 5 + energy / 110;
         vis_ellipse(120, 120, r, r, RGB(120, 185, 255));
     }
+    vis_whitecap_notes();
 }
 static void vis_media98(void)
 {
@@ -1023,6 +1108,7 @@ static void vis_media98(void)
         cv_pset(120 - r / 2, y - r / 2, C_WHITE);
     }
 #endif
+    vis_media98_notes();
     /* Treble transients become fine spokes and glittering points. */
     for (i = 0; i < 18u; ++i) {
         uint32_t a = beat * 5u + i * 1024u / 18u;
@@ -1132,7 +1218,7 @@ static void vis_draw(void)
         return;
     }
     vis_update();                                  /* one FFT per frame feeds all three visualisers */
-    if (vis_style % VIS_N == 2u) vis_fireworks_update();
+    vis_fireworks_update(); /* shared per-note envelope/modulation state; sparks only in FIREWORKS */
     for (pass = 0; pass < 2u; pass++) {
         cv_begin(240, 120, C_BLACK);
         cv_oy = -(int32_t)(pass * 120u);
