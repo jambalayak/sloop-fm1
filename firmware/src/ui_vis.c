@@ -667,13 +667,14 @@ static void vis_vaporwave(void)
  * drawn as one radial spray of sparks, not a cluster of separate launches. */
 #define VIS_FIREWORKS 8u
 #define VIS_SPARKS 96u
-typedef struct { int16_t x, y, vx, vy; uint8_t age, life, colour, group, live; } vis_spark_t;
+typedef struct { int16_t x, y, vx, vy; uint16_t age, life; uint8_t colour, group, live; } vis_spark_t;
 typedef struct {
     int16_t x, y;
-    uint8_t track, note, velocity, age, life, live;
+    uint16_t age, life, held_frames;
+    uint8_t track, note, velocity, live;
     uint8_t model, harmonics, tone, morph, decay, lpg, aux;
-    uint8_t attack, amp_decay, release, preset, base_life, envelope, stage;
-    uint8_t spectral, modulation, held_frames, held;
+    uint8_t attack, amp_decay, release, preset, envelope, stage;
+    uint8_t spectral, modulation, held, released;
 } vis_firework_t;
 static vis_spark_t vis_sparks[VIS_SPARKS];
 static vis_firework_t vis_fw_groups[VIS_FIREWORKS];
@@ -734,10 +735,11 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
     f->note = note;
     f->velocity = velocity;
     f->age = 0;
-    f->life = 58u;
+    f->life = 1u;
     f->live = 1;
     f->held_frames = 0;
     f->held = 0;
+    f->released = 0;
     /* Snapshot the Plaits recipe at note-on. The live LFO and voice envelope
        are sampled separately below, so modulation keeps moving during a note. */
     fm1_irq_off();
@@ -754,11 +756,8 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
     f->release = (uint8_t)clamp(t->p[P_REL], 0, 127);
     f->preset = (uint8_t)(t->preset & 255u);
     fm1_irq_on();
-    /* The visual lifetime follows the selected ADSR times. A slow attack
-       gets room to rise; decay and release add a longer visible tail. */
-    f->base_life = (uint8_t)clamp(54 + f->attack / 3 +
-        f->amp_decay * 2 / 3 + f->release, 58, 250);
-    f->life = f->base_life;
+    /* Lifetime is driven by the real gate and release stages below, not by
+       a preset-derived minimum that makes short notes linger. */
     f->envelope = 0;
     f->stage = 1;
     f->spectral = f->modulation = 0;
@@ -778,15 +777,14 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
             if (p->live && p->group != g) continue;
             angle = made * 1024u / 12u + (vis_rand() & (19u + f->morph / 5u)) +
                     (uint32_t)f->model * 11u + (uint32_t)f->preset * 37u;
-            speed = 3u + velocity * 6u / 127u + vis_rand() % 4u +
-                    f->harmonics / 36u + f->tone / 52u + (f->preset % 4u);
+            speed = 1u + velocity * 2u / 127u + vis_rand() % 2u +
+                    f->harmonics / 80u + f->tone / 100u + (f->preset % 2u);
             p->x = (int16_t)(f->x * 16);
             p->y = (int16_t)(f->y * 16);
             p->vx = (int16_t)((icos(angle) * (int32_t)speed) >> 11);
             p->vy = (int16_t)((isin(angle) * (int32_t)speed) >> 11);
             p->age = 0;
-            p->life = (uint8_t)clamp(30 + f->decay / 3 + f->amp_decay / 3 +
-                f->release / 2 + (int32_t)(vis_rand() % 12u), 30, 250);
+            p->life = 2u;
             p->colour = (uint8_t)(note % 12u);
             p->group = (uint8_t)g;
             p->live = 1;
@@ -802,7 +800,7 @@ static void vis_fireworks_update(void)
         vis_firework_t *f = &vis_fw_groups[i];
         if (f->live) {
             track_t *t;
-            int32_t lfo, depth, envdepth, gate = 0, env = 0, stage = 0;
+            int32_t lfo, depth, envdepth, gate = 0, active = 0, env = 0, stage = 0;
             uint32_t v;
             fm1_irq_off();
             t = &trk[f->track % NPART];
@@ -818,6 +816,7 @@ static void vis_fireworks_update(void)
                 voice_t *voice = &t->v[v];
                 if (voice->active && voice->note == f->note) {
                     gate |= voice->gate;
+                    active |= voice->active;
                     if (voice->env_out > env) env = voice->env_out;
                     if (voice->stage > stage) stage = voice->stage;
                 }
@@ -825,22 +824,25 @@ static void vis_fireworks_update(void)
             fm1_irq_on();
             f->envelope = (uint8_t)clamp(env >> 7, 0, 255);
             f->stage = (uint8_t)stage;
-            if (gate) {
-                if (f->held_frames < 255u) f->held_frames++;
+            if (gate && active) {
+                if (f->held_frames < 65535u) f->held_frames++;
                 f->held = 1;
-                f->life = (uint8_t)clamp((int32_t)f->base_life + f->held_frames / 2, 58, 255);
-            } else if (f->held) {
+                f->released = 0;
+                f->life = f->age + 2u;
+            } else if (active && stage == 3) {
+                /* Stage 3 is the real ADSR release; keep the sparks alive
+                   until the voice envelope has actually finished. */
+                f->held = 1;
+                f->life = f->age + 2u;
+            } else if (!f->released) {
                 uint32_t k;
-                uint32_t extra = (uint32_t)clamp(18 + f->release * 3 / 2, 18, 208);
+                uint32_t tail = 8u + f->release / 3u;
                 f->held = 0;
-                /* Keep the firework alive through the actual envelope release. */
-                f->life = (uint8_t)clamp((int32_t)f->age + (int32_t)extra, f->life, 255);
+                f->released = 1;
+                f->life = f->age + tail;
                 for (k = 0; k < VIS_SPARKS; ++k)
-                    if (vis_sparks[k].live && vis_sparks[k].group == i) {
-                        uint32_t end = (uint32_t)vis_sparks[k].age + extra;
-                        if (end > vis_sparks[k].life)
-                            vis_sparks[k].life = (uint8_t)(end > 255u ? 255u : end);
-                    }
+                    if (vis_sparks[k].live && vis_sparks[k].group == i)
+                        vis_sparks[k].life = vis_sparks[k].age + tail;
             }
             {
                 int32_t la = lfo < 0 ? -lfo : lfo;
@@ -879,9 +881,8 @@ static void vis_fireworks_update(void)
             p->vy = (int16_t)(p->vy + 2 - spectral / 160 + f->modulation / 96 +
                               ((int32_t)(f->model % 3u) - 1) + preset_curve);
         }
-        if (++p->age >= p->life || p->y > 258 * 16 ||
-            p->x < -12 * 16 || p->x > 252 * 16)
-            p->live = 0;
+        if (f->held) p->life = p->age + 2u;
+        if (++p->age >= p->life) p->live = 0;
     }
 }
 static void vis_whitecap(void)
