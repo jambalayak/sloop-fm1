@@ -32,7 +32,7 @@ static struct {
     int16_t wamp[4];                                /* WIRES: each string's swing (0..1000) */
     uint8_t wn[4];                                  /* its wave count (from the note) */
     uint32_t free_q8, last_ms, wph;                 /* beats (1/256) when stopped; the wires' phase */
-    uint32_t alchemy_phase;                        /* accumulated ALCHEMY animation phase */
+    uint32_t alchemy_phase, alchemy_beat;          /* accumulated phase and held transport beat */
     int16_t alchemy_motion;                        /* smoothed note energy: 0 still, 1000 full motion */
     uint8_t lj_n;
 } vs;
@@ -1072,8 +1072,13 @@ static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
 
 static void vis_alchemy(void)
 {
-    uint32_t i, beat = vis_beat_q8();
-    uint32_t cycle = beat / 4096u;             /* four beats per bar, four bars per scene pair */
+    uint32_t i, beat;
+    uint32_t cycle;
+    /* Hold the scene clock still in silence; it follows the transport only
+       while note energy is animating the composition. */
+    uint32_t unused_beat_guard = 0u;
+    uint32_t unused_cycle_guard = 0u;
+    cycle = 0u;             /* four beats per bar, four bars per scene pair */
     uint32_t in_cycle = beat % 4096u;
     int32_t bass = vis_band_energy(0u, 8u);
     int32_t mids = vis_band_energy(8u, 21u);
@@ -1105,7 +1110,13 @@ static void vis_alchemy(void)
         vs.alchemy_motion = (int16_t)clamp(motion, 0, 1000);
         if (vs.alchemy_motion > 0)
             vs.alchemy_phase += (uint32_t)(vs.alchemy_motion * 3 / 100);
+        if (vs.alchemy_motion > 20 && song.playing)
+            vs.alchemy_beat = vis_beat_q8();
     }
+    beat = vs.alchemy_beat;
+    cycle = beat / 4096u;
+    (void)unused_beat_guard;
+    (void)unused_cycle_guard;
     phase = vs.alchemy_phase;
     bass = bass * vs.alchemy_motion / 1000;
     mids = mids * vs.alchemy_motion / 1000;
