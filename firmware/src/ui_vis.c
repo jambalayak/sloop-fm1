@@ -836,15 +836,15 @@ static void vis_fireworks_update(void)
                 f->life = f->age + 2u;
             } else if (!f->released) {
                 uint32_t k;
-                uint32_t tail = 12u + f->release / 3u;
+                uint32_t tail = 7u + f->release / 6u;
                 f->held = 0;
                 f->released = 1;
                 /* Keep the group metadata alive until the last staggered spark
                    has faded, rather than ending every part on one frame. */
-                f->life = f->age + tail + 14u;
+                f->life = f->age + tail + 9u;
                 for (k = 0; k < VIS_SPARKS; ++k)
                     if (vis_sparks[k].live && vis_sparks[k].group == i) {
-                        uint32_t stagger = vis_rand() % 15u;
+                        uint32_t stagger = vis_rand() % 9u;
                         vis_sparks[k].life = vis_sparks[k].age + tail + stagger;
                     }
             }
@@ -1088,20 +1088,21 @@ static void vis_fireworks(void)
         uint32_t palette = (p->colour + f->model + f->preset + f->spectral / 48u) % 12u;
         uint32_t shade = (p->age / (6u + f->velocity / 32u)) % 3u;
         uint32_t remaining = p->life > p->age ? p->life - p->age : 0u;
+        int32_t fade = f->held || remaining >= 8u ? 256 : (int32_t)(remaining * 32u);
         uint16_t c = col[palette][shade];
+        uint16_t trail = mix565(RGB(0, 0, 0), col[palette][0], fade);
+        uint16_t head = mix565(RGB(0, 0, 0), p->age < 5u ? C_WHITE : col[palette][2], fade);
         int32_t x = p->x / 16, y = p->y / 16;
-        /* Each spark dims over its own final frames; the randomised end times
-           make the burst fragment naturally instead of disappearing together. */
-        if (!f->held && remaining < 10u)
-            c = mix565(RGB(0, 0, 0), c, (int32_t)(remaining * 256u / 10u));
+        /* Shorter independent lifetimes and a complete head/body/tail fade
+           stop the post-explosion drift from lingering on screen. */
+        c = mix565(RGB(0, 0, 0), c, fade);
         int32_t mx = x - p->vx / 7, my = y - p->vy / 7;
         int32_t tx = x - p->vx / 3, ty = y - p->vy / 3;
         /* Bright moving head, luminous body and a dimmer tapered tail.
            All twelve trails belong to this note's single radial firework. */
-        cv_line(tx, ty, mx, my, col[palette][0]);
+        cv_line(tx, ty, mx, my, trail);
         cv_line(mx, my, x, y, c);
-        if (p->age < 5u) cv_pset(x, y, C_WHITE);
-        else if ((p->age & 2u) == 0u) cv_pset(x, y, col[palette][2]);
+        if (p->age < 5u || (p->age & 2u) == 0u) cv_pset(x, y, head);
     }
     for (i = 0; i < 13u; ++i) {
         int32_t x = bx[i], y = 224 - bh[i], w = bw[i];
