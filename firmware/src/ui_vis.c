@@ -1127,8 +1127,8 @@ static void vis_media98(void)
        contribute through the bass, mid and treble band levels above. */
     for (i = 0; i < 32u; ++i) {
         int32_t x = 8 + (int32_t)i * 7;
-        int32_t h = vs.bar[i] * vs.win98_motion * 34 / 1000000;
-        int32_t cap = vs.cap[i] * vs.win98_motion * 34 / 1000000;
+        int32_t h = vs.bar[i] * vs.win98_motion * 54 / 1000000;
+        int32_t cap = vs.cap[i] * vs.win98_motion * 54 / 1000000;
         uint16_t c = spectrum_col[i < 7u ? 0u : (i < 15u ? 1u : (i < 23u ? 2u : 3u))];
         int32_t shade = (int32_t)(i & 3u) * 18;
         if (h > 0) {
