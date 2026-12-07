@@ -10,7 +10,7 @@
  * bands of 120 rows (the canvas holds 120): no cost to the audio. */
 #define VIS_N 3u
 extern void vis_event_reset(void);
-static const char *const VIS_NAME[VIS_N] = {"WHITECAP", "WIN98", "FIREWORKS"};
+static const char *const VIS_NAME[VIS_N] = {"WHITECAP", "ALCHEMY MIX", "FIREWORKS"};
 /* vis_on, vis_shown_last, vis_name_t: ui_draw.c; vis_style: panel.c (kept with the settings) */
 #define VIS_FFT 512u
 #define VIS_SG_W 48u                                /* spectrogram: 48 columns of 5 px, 72 rows of 3 px */
@@ -32,8 +32,8 @@ static struct {
     int16_t wamp[4];                                /* WIRES: each string's swing (0..1000) */
     uint8_t wn[4];                                  /* its wave count (from the note) */
     uint32_t free_q8, last_ms, wph;                 /* beats (1/256) when stopped; the wires' phase */
-    uint32_t win98_phase;                          /* accumulated WIN98 animation phase */
-    int16_t win98_motion;                           /* smoothed note energy: 0 still, 1000 full motion */
+    uint32_t alchemy_phase;                        /* accumulated ALCHEMY animation phase */
+    int16_t alchemy_motion;                        /* smoothed note energy: 0 still, 1000 full motion */
     uint8_t lj_n;
 } vs;
 /* the spectrum's 32 bands: bins of the 512-point FFT at 22 050 Hz (43 Hz each), 40 Hz .. 10 kHz */
@@ -286,7 +286,7 @@ static void vis_update(void)
         int16_t b[32];
         vis_fft();
         vis_bands(b);
-        if (vis_style == 1) {                       /* MEDIA PLAYER 98: peak-hold bands */
+        if (vis_style == 1) {                       /* ALCHEMY MIX: peak-hold bands */
             for (i = 0; i < 32u; i++) {
                 int32_t bar = vs.bar[i] - vs.bar[i] * 18 / 100;
                 vs.bar[i] = (int16_t)(b[i] > bar ? b[i] : bar);
@@ -770,7 +770,7 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
     f->x = (int16_t)(8 + clamp((int32_t)note - 24, 0, 60) * 224 / 60);
     f->y = (int16_t)clamp(132 - ((int32_t)note - 24) * 78 / 60, 42, 132);
 
-    /* Only FIREWORKS allocates spark particles. WHITECAP and MEDIA PLAYER 98
+    /* Only FIREWORKS allocates spark particles. WHITECAP and ALCHEMY MIX
        use this same note record for their own per-note geometry and colour. */
     if (vis_style % VIS_N == 2u) {
       /* One radial spray per note-on; chords get one spray per note. */
@@ -990,37 +990,111 @@ static void vis_whitecap(void)
     }
 
 }
-static void vis_media98(void)
+/* ALCHEMY : MIX — two procedural scenes composed in the FM-1's native
+ * 240 x 240 renderer. The scene pair and blend treatment change every four
+ * bars. This is an original, fixed-point design inspired by layered desktop
+ * music visualisers; it uses no GPU, heap allocation or external assets. */
+static uint16_t alchemy_colour(uint32_t index, int32_t gain, uint32_t mode)
 {
-    static const uint16_t low_col[3] = {RGB(255, 58, 35), RGB(255, 132, 32), RGB(255, 210, 64)};
-    static const uint16_t mid_col[3] = {RGB(64, 255, 116), RGB(50, 220, 160), RGB(255, 70, 188)};
-    static const uint16_t high_col[3] = {RGB(48, 205, 255), RGB(80, 120, 255), RGB(184, 110, 255)};
-    static const uint16_t spectrum_col[4] = {RGB(255, 92, 48), RGB(255, 205, 72), RGB(68, 238, 170), RGB(70, 180, 255)};
-    uint32_t i, k, phase;
+    static const uint16_t palette[8] = {
+        RGB(255, 70, 112), RGB(255, 160, 72), RGB(255, 224, 112), RGB(96, 255, 190),
+        RGB(64, 210, 255), RGB(100, 132, 255), RGB(190, 112, 255), RGB(255, 112, 220)
+    };
+    uint16_t c = palette[index & 7u];
+    if (mode == 1u)
+        c = mix565(c, C_WHITE, 54);
+    else if (mode == 2u)
+        c = mix565(c, palette[(index + 3u) & 7u], 88);
+    return mix565(RGB(2, 4, 14), c, clamp(gain, 0, 256));
+}
+
+static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
+                              uint32_t mode, int32_t bass, int32_t mids, int32_t treble)
+{
+    uint32_t i, j;
+    if (gain < 5) return;
+    if (scene == 0u) {                         /* liquid ribbons */
+        for (i = 0; i < 5u; ++i) {
+            int32_t px = 0, py = 0;
+            for (j = 0; j <= 60u; ++j) {
+                int32_t x = (int32_t)j * 4;
+                uint32_t a = phase * (1u + i) + j * (9u + i * 3u);
+                int32_t amp = 9 + mids / 75 + (int32_t)i * 3;
+                int32_t y = 58 + (int32_t)i * 25
+                    + (int32_t)(isin(a) * amp >> 15)
+                    + (int32_t)(icos(a * 2u) * (4 + treble / 150) >> 15);
+                if (j) cv_line(px, py, x, y, alchemy_colour(i + 1u, gain, mode));
+                px = x; py = y;
+            }
+        }
+    } else if (scene == 1u) {                  /* orbital mandala */
+        for (i = 0; i < 7u; ++i) {
+            int32_t px = 120, py = 120;
+            int32_t radius = 17 + (int32_t)i * 12 + bass / 90;
+            for (j = 0; j <= 64u; ++j) {
+                uint32_t a = phase * (1u + (i & 1u)) + j * 1024u / 64u + i * 29u;
+                int32_t r = radius + (int32_t)(isin(a * (2u + (i % 3u))) * (3 + mids / 180) >> 15);
+                int32_t x = 120 + (icos(a) * r >> 15);
+                int32_t y = 120 + (isin(a) * r >> 15);
+                if (j) cv_line(px, py, x, y, alchemy_colour(i + 2u, gain, mode));
+                px = x; py = y;
+            }
+        }
+    } else if (scene == 2u) {                  /* perspective lattice */
+        for (i = 0; i < 13u; ++i) {
+            int32_t x0 = (int32_t)i * 20;
+            int32_t px = x0, py = 35;
+            for (j = 1; j <= 9u; ++j) {
+                int32_t y = 35 + (int32_t)j * 21;
+                int32_t x = 120 + (x0 - 120) * (int32_t)(j + 3u) / 8
+                    + (int32_t)(isin(phase + i * 31u + j * 17u) * (3 + bass / 150) >> 15);
+                if (j) cv_line(px, py, x, y, alchemy_colour(i + j, gain, mode));
+                px = x; py = y;
+            }
+        }
+        for (j = 0; j < 9u; ++j) {
+            int32_t y = 40 + (int32_t)j * 21;
+            cv_line(0, y, 239, y, alchemy_colour(j + 4u, gain * 3 / 4, mode));
+        }
+    } else {                                   /* crossing wave fans */
+        for (i = 0; i < 18u; ++i) {
+            uint32_t a = phase + i * 1024u / 18u;
+            int32_t x0 = 120 + (icos(a) * 112 >> 15);
+            int32_t y0 = 120 + (isin(a) * 104 >> 15);
+            int32_t x1 = 120 - (icos(a + 170u) * (70 + treble / 20) >> 15);
+            int32_t y1 = 120 - (isin(a + 170u) * (70 + mids / 20) >> 15);
+            cv_line(x0, y0, x1, y1, alchemy_colour(i, gain, mode));
+            cv_line(120 - (x0 - 120) / 2, 120 - (y0 - 120) / 2,
+                    x1, y1, alchemy_colour(i + 4u, gain * 2 / 3, mode));
+        }
+    }
+}
+
+static void vis_alchemy(void)
+{
+    uint32_t i, beat = vis_beat_q8();
+    uint32_t cycle = beat / 4096u;             /* four beats per bar, four bars per scene pair */
+    uint32_t in_cycle = beat % 4096u;
     int32_t bass = vis_band_energy(0u, 8u);
     int32_t mids = vis_band_energy(8u, 21u);
     int32_t treble = vis_band_energy(21u, 32u);
     int32_t note_bass = vis_note_band_energy(24u, 48u);
     int32_t note_mids = vis_note_band_energy(48u, 67u);
     int32_t note_treble = vis_note_band_energy(67u, 128u);
-    int32_t energy = note_bass, glow;
+    int32_t energy = note_bass;
+    int32_t motion, fade;
+    uint32_t phase, current, previous, layer, blend;
     if (note_mids > energy) energy = note_mids;
     if (note_treble > energy) energy = note_treble;
-    /* Only live note envelopes animate this visualiser. Audio-buffer residue,
-       reverb tails or background FFT noise must not keep the scene moving. */
     if (energy > 20) {
         if (note_bass > bass) bass = note_bass;
         if (note_mids > mids) mids = note_mids;
         if (note_treble > treble) treble = note_treble;
     } else {
-        bass = mids = treble = 0;
-        energy = 0;
+        bass = mids = treble = energy = 0;
     }
-    glow = clamp((bass + mids + treble) / 3, 0, 1000);
-    /* Keep the complete wireframe visible in silence. Only its movement is
-       gated by note energy, with a smooth attack and a longer release. */
     if (cv_oy == 0) {
-        int32_t motion = vs.win98_motion;
+        motion = vs.alchemy_motion;
         if (energy > motion) {
             int32_t step = (energy - motion) / 8;
             motion += step > 0 ? step : 1;
@@ -1028,135 +1102,35 @@ static void vis_media98(void)
             int32_t step = (motion - energy) / 18;
             motion -= step > 0 ? step : 1;
         }
-        vs.win98_motion = (int16_t)clamp(motion, 0, 1000);
-        if (vs.win98_motion > 0)
-            vs.win98_phase += (uint32_t)(vs.win98_motion * 3 / 100);
+        vs.alchemy_motion = (int16_t)clamp(motion, 0, 1000);
+        if (vs.alchemy_motion > 0)
+            vs.alchemy_phase += (uint32_t)(vs.alchemy_motion * 3 / 100);
     }
-    phase = vs.win98_phase;
-    /* The motion amount also controls how far the geometry can flex. */
-    bass = bass * vs.win98_motion / 1000;
-    mids = mids * vs.win98_motion / 1000;
-    treble = treble * vs.win98_motion / 1000;
-    energy = energy * vs.win98_motion / 1000;
+    phase = vs.alchemy_phase;
+    bass = bass * vs.alchemy_motion / 1000;
+    mids = mids * vs.alchemy_motion / 1000;
+    treble = treble * vs.alchemy_motion / 1000;
+    cv_rect(0, 0, 240, 240, RGB(3, 5, 18));
+    for (i = 0; i < 20u; ++i)
+        cv_rect(0, (int32_t)i * 12, 240, 12,
+                mix565(RGB(3, 5, 18), RGB(22, 9, 42), (int32_t)i * 170 / 19));
+    for (i = 0; i < 240u; i += 4u)
+        cv_line(0, (int32_t)i, 239, (int32_t)i, RGB(10, 16, 35));
 
-    /* Classic late-90s visualiser atmosphere: a deep blue/purple field,
-       subtle scanlines and a restrained glass frame. */
-#ifdef HORATIO_PLAITS
-    for (k = 0; k < 20u; ++k)
-        cv_rect(0, (int32_t)k * 12, 240, 12,
-                mix565(RGB(3, 7, 24), RGB(25, 12, 48), (int32_t)k * 256 / 19));
-    for (k = 0; k < 240u; k += 4u)
-        cv_rect(0, (int32_t)k, 240, 1, RGB(12, 20, 43));
-    cv_rect(4, 20, 232, 1, RGB(42, 62, 108));
-    cv_rect(4, 221, 232, 1, RGB(42, 62, 108));
-    /* Receding perspective floor, with its brightness following the low end. */
-    for (k = 0; k < 8u; ++k) {
-        int32_t y = 151 + (int32_t)(k * k * 2u);
-        uint16_t c = mix565(RGB(13, 25, 58), RGB(35, 82, 142), bass / 1000);
-        cv_line(0, 128, 120 - (int32_t)k * 24, y, c);
-        cv_line(239, 128, 120 + (int32_t)k * 24, y, c);
-        cv_line(0, y, 239, y, k & 1u ? RGB(16, 30, 65) : RGB(25, 43, 82));
-    }
-    for (k = 0; k < 9u; ++k)
-        cv_line(120, 128, (int32_t)k * 30, 220, RGB(16, 34, 72));
-#endif
-
-    /* Geometry remains visible at rest; the accumulated phase only advances
-       while note energy is present and has ramped the motion amount upward. */
-    /* Three warm, slowly rotating bass contours.  Their breathing radius is
-       driven by bass energy rather than free-running decorative motion. */
-    for (i = 0; i < 3u; ++i) {
-        int32_t px = 120, py = 120;
-        int32_t radius = 20 + (int32_t)i * 17 + bass / 30;
-        for (k = 0; k <= 88u; ++k) {
-            uint32_t a = phase * (1u + i) + k * 1024u / 88u;
-            int32_t r = radius + (int32_t)(isin(a * 2u) * (4 + bass / 85) >> 15);
-            int32_t x = 120 + (icos(a) * r >> 15);
-            int32_t y = 119 + (isin(a) * (r * 2 / 3) >> 15);
-            if (k) {
-                cv_line(px, py, x, y, low_col[i]);
-                if ((k & 3u) == 0u && bass > 100)
-                    cv_pset(x, y, mix565(low_col[i], C_WHITE, bass / 180));
-            }
-            px = x; py = y;
-        }
-    }
-
-    /* Layered, flowing ribbons: the familiar soft-edged, liquid WMP motion.
-       Midrange bends the ribbons; the upper bands add fine luminous threads. */
-    for (i = 0; i < 4u; ++i) {
-        int32_t px = 0, py = 0;
-        for (k = 0; k <= 120u; ++k) {
-            int32_t x0 = (int32_t)k * 2;
-            uint32_t wave_phase = phase * (2u + i) + k * (7u + i * 3u);
-            int32_t envelope = (int32_t)(isin(k * 1024u / 120u * 2u) + 32768) >> 1;
-            int32_t amp = 8 + mids / 42 + (int32_t)i * 3;
-            int32_t wave = (isin(wave_phase + i * 91u) * amp >> 15);
-            int32_t fine = (icos(wave_phase * (2u + i)) * (3 + treble / 95) >> 15);
-            int32_t y = 112 + (int32_t)i * 5 + wave + fine
-                      + (int32_t)(envelope * (bass / 90 + 4) / 32768);
-            if (k) {
-                uint16_t c = i < 2u ? mid_col[i] : high_col[i - 2u];
-                cv_line(px, py, x0, y, c);
-                if ((k & 1u) == 0u && treble > 100)
-                    cv_pset(x0, y - 1, mix565(c, C_WHITE, treble / 210));
-            }
-            px = x0; py = y;
-        }
-    }
-    /* Fine spectral filaments orbit the centre; no random note markers. */
-    for (i = 0; i < 24u; ++i) {
-        uint32_t a = phase * 3u + i * 1024u / 24u;
-        int32_t band = vs.bar[8u + (i * 23u / 24u)];
-        int32_t r = 34 + band * (18 + treble / 55) / 1000;
-        int32_t x = 120 + (icos(a) * r >> 15);
-        int32_t y = 119 + (isin(a) * r >> 15);
-        if (band > 65) {
-            int32_t len = 2 + band / 180;
-            uint16_t c = high_col[i % 3u];
-            cv_line(x - len, y, x + len, y, c);
-            cv_pset(x, y, C_WHITE);
-        }
-    }
-
-    /* The former central glass core is intentionally absent. */
-
-
-    /* A compact, three-dimensional spectrum deck along the lower edge.
-       Every column is a real FFT band; note pitch/velocity/envelope also
-       contribute through the bass, mid and treble band levels above. */
-    for (i = 0; i < 32u; ++i) {
-        int32_t x = 8 + (int32_t)i * 7;
-        int32_t h = vs.bar[i] * vs.win98_motion * 54 / 1000000;
-        int32_t cap = vs.cap[i] * vs.win98_motion * 54 / 1000000;
-        uint16_t c = spectrum_col[i < 7u ? 0u : (i < 15u ? 1u : (i < 23u ? 2u : 3u))];
-        int32_t shade = (int32_t)(i & 3u) * 18;
-        if (h > 0) {
-            cv_rect(x, 216 - h, 4, h, mix565(RGB(8, 13, 34), c, 105 + shade));
-            cv_line(x, 216 - h, x + 3, 216 - h, mix565(c, C_WHITE, 100 + treble / 12));
-            if (h > 5)
-                cv_line(x + 1, 216 - h + 2, x + 1, 215, mix565(c, RGB(12, 18, 44), 115));
-        }
-        if (cap > h + 1)
-            cv_rect(x, 216 - cap, 4, 1, mix565(c, C_WHITE, 125));
-        cv_line(x, 217, x + 3, 217, RGB(20, 36, 72));
-    }
-    cv_line(6, 218, 234, 218, RGB(52, 74, 124));
-    cv_line(6, 219, 234, 219, RGB(12, 22, 48));
-
-    /* Restrained edge glows pulse with the actual summed note/audio energy. */
-    if (energy > 25) {
-        int32_t w = 2 + energy / 180;
-        cv_line(7, 28, 7, 28 + w * 3, mix565(RGB(38, 74, 160), RGB(85, 220, 255), energy / 1000));
-        cv_line(232, 28, 232, 28 + w * 3, mix565(RGB(74, 42, 150), RGB(230, 104, 220), energy / 1000));
-    }
-    cv_rect(0, 0, 240, 16, RGB(8, 13, 34));
-#ifdef HORATIO_PLAITS
-    cv_text(7, 2, &FONT_S, "HORATIO  /  WIN98", C_WHITE);
+    current = cycle & 3u;
+    previous = (current + 3u) & 3u;
+    layer = (cycle * 3u + 1u) & 3u;
+    blend = cycle % 3u;                       /* normal, luminous, colour-shift */
+    fade = (int32_t)(in_cycle < 1024u ? in_cycle * 256u / 1024u : 256u);
+    /* The previous and incoming scene overlap for one bar; the second scene
+       remains present throughout, so this is always a genuine two-layer mix. */
+    vis_alchemy_scene(previous, phase, 256 - fade, blend, bass, mids, treble);
+    vis_alchemy_scene(current, phase + 37u, fade, blend, bass, mids, treble);
+    vis_alchemy_scene(layer, phase + 113u, 118, (blend + 1u) % 3u,
+                      bass * 3 / 4, mids, treble * 4 / 5);
+    cv_rect(0, 0, 240, 16, RGB(5, 8, 24));
+    cv_text(7, 2, &FONT_S, "ALCHEMY  /  MIX", C_WHITE);
     cv_text(202, 2, &FONT_S, "FM-1", RGB(112, 202, 232));
-#else
-    cv_text(7, 2, &FONT_S, "WIN98  /  NOW PLAYING", C_WHITE);
-#endif
 }
 static void vis_fireworks(void)
 {
@@ -1254,7 +1228,7 @@ static void vis_draw(void)
         cv_oy = -(int32_t)(pass * 120u);
         switch (vis_style % VIS_N) {
         case 0: vis_whitecap(); break;
-        case 1: vis_media98(); break;
+        case 1: vis_alchemy(); break;
         default: vis_fireworks(); break;
         }
         if (!pass && (vis_name_t || ui.msg_t)) {    /* the style's name a second (or a message) */
