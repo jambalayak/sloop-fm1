@@ -447,8 +447,7 @@ static void vis_ring(void)
     for (i = 0; i <= 180; i++) {                    /* the wave round the ring, 2 degrees a point */
         uint32_t a = (uint32_t)(i % 180) * 1024u / 180u, j = 20u + (uint32_t)(i % 180) * 2u;
         int32_t s = (vis_l[j - 2u] + vis_l[j - 1u] + vis_l[j] + vis_l[j + 1u] + vis_l[j + 2u]) / 5;
-        int32_t rr = r0 + s * 20 / (sc > 1600 ? sc : 1600), x = 120 + ((icos(a) * rr) >> 15), y = 120 + ((isin(a) * rr) >> 15);
-        if (i) {
+        int32_t rr = r0 + s * 20 / (sc > 1600 ? sc : 1600), x = 120 + ((icos(a) * rr) >> 15), y = 120 + ((isin(a) * rr) >> 15);        if (i) {
             cv_line(px, py - 1, x, y - 1, RGB(120, 40, 10));
             cv_line(px, py + 2, x, y + 2, RGB(120, 40, 10));
             vis_thick(px, py, x, y, TE_COL[3]);
@@ -897,8 +896,7 @@ static void vis_fireworks_update(void)
         }
         if (f->held) p->life = p->age + 2u;
         if (++p->age >= p->life) p->live = 0;
-    }
-}
+    }}
 /* Note strength follows the actual voice envelope while held, then the real
  * release tail. */
 static int32_t vis_note_strength(const vis_firework_t *f)
@@ -1013,63 +1011,137 @@ static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
 {
     uint32_t i, j;
     if (gain < 5) return;
-    if (scene == 0u) {                         /* liquid ribbons */
-        for (i = 0; i < 5u; ++i) {
+    if (scene == 0u) {                         /* liquid ribbons: layered silk, fine striations and droplets */
+        for (i = 0; i < 7u; ++i) {
             int32_t px = 0, py = 0;
             for (j = 0; j <= 60u; ++j) {
                 int32_t x = (int32_t)j * 4;
                 uint32_t a = phase * (1u + i) + j * (9u + i * 3u);
-                int32_t amp = 9 + mids / 75 + (int32_t)i * 3;
-                int32_t y = 58 + (int32_t)i * 25
+                int32_t amp = 8 + mids / 78 + (int32_t)i * 2;
+                int32_t y = 48 + (int32_t)i * 24
                     + (int32_t)(isin(a) * amp >> 15)
-                    + (int32_t)(icos(a * 2u) * (4 + treble / 150) >> 15);
-                if (j) cv_line(px, py, x, y, alchemy_colour(i + 1u, gain, mode));
+                    + (int32_t)(icos(a * 2u) * (5 + treble / 145) >> 15)
+                    + (int32_t)(isin(a * 3u + phase / 3u) * (2 + treble / 220) >> 15);
+                if (j) {
+                    cv_line(px, py + 2, x, y + 2, alchemy_colour(i + 1u, gain * 2 / 3, mode));
+                    cv_line(px, py, x, y, alchemy_colour(i + 1u, gain, mode));
+                    cv_line(px, py - 2, x, y - 2, alchemy_colour(i + 5u, gain / 2, (mode + 1u) % 3u));
+                }
+                if ((j % 5u) == 0u)
+                    cv_pset(x, y - 3 - (int32_t)(icos(a * 2u) * 3 >> 15),
+                            alchemy_colour(i + 4u, gain * 3 / 4, mode));
                 px = x; py = y;
             }
         }
-    } else if (scene == 1u) {                  /* orbital mandala */
-        for (i = 0; i < 7u; ++i) {
+        /* Floating beads and short connecting glints give the ribbons depth. */
+        for (i = 0; i < 22u; ++i) {
+            uint32_t a = phase * 2u + i * 47u;
+            int32_t x = (int32_t)((i * 37u + (phase >> 3)) % 232u) + 4;
+            int32_t y = 42 + (int32_t)(i % 7u) * 24
+                + (int32_t)(isin(a) * (5 + bass / 180) >> 15);
+            cv_line(x - 2, y, x + 2, y, alchemy_colour(i + 2u, gain * 2 / 3, mode));
+            cv_pset(x, y, C_WHITE);
+        }
+    } else if (scene == 1u) {                  /* orbital mandala: nested rings, petals, spokes and orbiting nodes */
+        for (i = 0; i < 9u; ++i) {
             int32_t px = 120, py = 120;
-            int32_t radius = 17 + (int32_t)i * 12 + bass / 90;
-            for (j = 0; j <= 64u; ++j) {
-                uint32_t a = phase * (1u + (i & 1u)) + j * 1024u / 64u + i * 29u;
-                int32_t r = radius + (int32_t)(isin(a * (2u + (i % 3u))) * (3 + mids / 180) >> 15);
+            int32_t radius = 12 + (int32_t)i * 10 + bass / 105;
+            for (j = 0; j <= 72u; ++j) {
+                uint32_t a = phase * (1u + (i & 1u)) + j * 1024u / 72u + i * 29u;
+                int32_t r = radius + (int32_t)(isin(a * (2u + (i % 3u))) * (3 + mids / 190) >> 15)
+                    + (int32_t)(icos(a * 5u + phase) * (2 + treble / 260) >> 15);
                 int32_t x = 120 + (icos(a) * r >> 15);
                 int32_t y = 120 + (isin(a) * r >> 15);
                 if (j) cv_line(px, py, x, y, alchemy_colour(i + 2u, gain, mode));
+                if ((j % 6u) == 0u)
+                    cv_pset(x, y, alchemy_colour(i + 5u, gain, (mode + 1u) % 3u));
                 px = x; py = y;
             }
         }
-    } else if (scene == 2u) {                  /* perspective lattice */
-        for (i = 0; i < 13u; ++i) {
-            int32_t x0 = (int32_t)i * 20;
-            int32_t px = x0, py = 35;
-            for (j = 1; j <= 9u; ++j) {
-                int32_t y = 35 + (int32_t)j * 21;
-                int32_t x = 120 + (x0 - 120) * (int32_t)(j + 3u) / 8
-                    + (int32_t)(isin(phase + i * 31u + j * 17u) * (3 + bass / 150) >> 15);
-                if (j) cv_line(px, py, x, y, alchemy_colour(i + j, gain, mode));
+        for (i = 0; i < 32u; ++i) {
+            uint32_t a = phase + i * 1024u / 32u;
+            int32_t r0 = 22 + bass / 80, r1 = 105 + mids / 35;
+            int32_t x0 = 120 + (icos(a) * r0 >> 15), y0 = 120 + (isin(a) * r0 >> 15);
+            int32_t x1 = 120 + (icos(a + (uint32_t)(treble / 8)) * r1 >> 15);
+            int32_t y1 = 120 + (isin(a + (uint32_t)(treble / 8)) * r1 >> 15);
+            cv_line(x0, y0, x1, y1, alchemy_colour(i, gain / 2, mode));
+            cv_pset(x1, y1, alchemy_colour(i + 3u, gain, mode));
+        }
+        for (i = 0; i < 4u; ++i) {
+            uint32_t a = phase * (i + 2u) + i * 173u;
+            int32_t r = 36 + (int32_t)i * 19 + mids / 80;
+            int32_t x = 120 + (icos(a) * r >> 15), y = 120 + (isin(a) * r >> 15);
+            vis_circle(x, y, 3 + (int32_t)(i & 1u), alchemy_colour(i + 4u, gain, mode));
+            cv_pset(x, y, C_WHITE);
+        }
+    } else if (scene == 2u) {                  /* perspective lattice: woven diagonals, cross-braces and nodes */
+        for (i = 0; i < 17u; ++i) {
+            int32_t x0 = (int32_t)i * 15;
+            int32_t px = x0, py = 27;
+            for (j = 1; j <= 11u; ++j) {
+                int32_t y = 27 + (int32_t)j * 19;
+                int32_t x = 120 + (x0 - 120) * (int32_t)(j + 3u) / 9
+                    + (int32_t)(isin(phase + i * 31u + j * 17u) * (4 + bass / 155) >> 15);
+                if (j) {
+                    cv_line(px, py, x, y, alchemy_colour(i + j, gain, mode));
+                    if ((i & 1u) == 0u)
+                        cv_line(px + 1, py, x + 1, y, alchemy_colour(i + j + 3u, gain / 3, (mode + 1u) % 3u));
+                }
+                if ((j & 1u) == 0u && (i & 1u) == 0u)
+                    cv_pset(x, y, C_WHITE);
                 px = x; py = y;
             }
         }
-        for (j = 0; j < 9u; ++j) {
-            int32_t y = 40 + (int32_t)j * 21;
+        for (j = 0; j < 12u; ++j) {
+            int32_t y = 31 + (int32_t)j * 19;
             cv_line(0, y, 239, y, alchemy_colour(j + 4u, gain * 3 / 4, mode));
+            if (j < 11u)
+                cv_line(0, y + 9, 239, y + 19, alchemy_colour(j + 1u, gain / 3, (mode + 2u) % 3u));
         }
-    } else {                                   /* crossing wave fans */
-        for (i = 0; i < 18u; ++i) {
-            uint32_t a = phase + i * 1024u / 18u;
-            int32_t x0 = 120 + (icos(a) * 112 >> 15);
-            int32_t y0 = 120 + (isin(a) * 104 >> 15);
-            int32_t x1 = 120 - (icos(a + 170u) * (70 + treble / 20) >> 15);
-            int32_t y1 = 120 - (isin(a + 170u) * (70 + mids / 20) >> 15);
+        /* Perspective diamonds sit over the mesh as a second, finer structure. */
+        for (i = 0; i < 10u; ++i) {
+            int32_t x = 12 + (int32_t)i * 24;
+            int32_t y = 55 + (int32_t)(isin(phase + i * 83u) * (12 + treble / 55) >> 15);
+            cv_line(x - 5, y, x, y - 5, alchemy_colour(i, gain, mode));
+            cv_line(x, y - 5, x + 5, y, alchemy_colour(i + 2u, gain, mode));
+            cv_line(x + 5, y, x, y + 5, alchemy_colour(i + 4u, gain, mode));
+            cv_line(x, y + 5, x - 5, y, alchemy_colour(i + 6u, gain, mode));
+            cv_pset(x, y, C_WHITE);
+        }
+    } else {                                   /* crossing wave fans: interference curves and luminous intersections */
+        for (i = 0; i < 30u; ++i) {
+            uint32_t a = phase + i * 1024u / 30u;
+            int32_t x0 = 120 + (icos(a) * 116 >> 15);
+            int32_t y0 = 120 + (isin(a) * 108 >> 15);
+            int32_t x1 = 120 - (icos(a + 170u) * (66 + treble / 22) >> 15);
+            int32_t y1 = 120 - (isin(a + 170u) * (66 + mids / 22) >> 15);
+            int32_t mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
             cv_line(x0, y0, x1, y1, alchemy_colour(i, gain, mode));
             cv_line(120 - (x0 - 120) / 2, 120 - (y0 - 120) / 2,
                     x1, y1, alchemy_colour(i + 4u, gain * 2 / 3, mode));
+            cv_pset(mx, my, alchemy_colour(i + 2u, gain, (mode + 1u) % 3u));
+        }
+        for (i = 0; i < 13u; ++i) {
+            int32_t px = 0, py = 0;
+            for (j = 0; j <= 32u; ++j) {
+                int32_t x = (int32_t)j * 7 + 8;
+                uint32_t a = phase + i * 71u + j * 23u;
+                int32_t y = 120 + (int32_t)(isin(a * (1u + (i & 3u))) * (18 + mids / 38) >> 15)
+                    + (int32_t)(icos(a * 3u) * (7 + treble / 45) >> 15);
+                if (j) cv_line(px, py, x, y, alchemy_colour(i + 5u, gain / 2, (mode + 2u) % 3u));
+                if ((j % 8u) == 0u) cv_pset(x, y, C_WHITE);
+                px = x; py = y;
+            }
+        }
+        for (i = 0; i < 12u; ++i) {
+            uint32_t a = phase * 2u + i * 83u;
+            int32_t x = 120 + (icos(a) * (35 + treble / 12) >> 15);
+            int32_t y = 120 + (isin(a * 2u) * (35 + mids / 12) >> 15);
+            vis_circle(x, y, 2, alchemy_colour(i + 1u, gain, mode));
+            cv_pset(x, y, C_WHITE);
         }
     }
 }
-
 static void vis_alchemy(void)
 {
     uint32_t i, beat, cycle, in_cycle;
