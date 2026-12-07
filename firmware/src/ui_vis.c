@@ -1059,7 +1059,6 @@ static void vis_fireworks(void)
     static const uint8_t bh[13] = {45, 29, 37, 58, 33, 47, 27, 39, 60, 34, 48, 31, 54};
     uint32_t i, j, beat = vis_beat_q8();
     cv_rect(0, 0, 240, 240, RGB(8, 17, 43));
-    for (i = 0; i < 7u; ++i) { int32_t y = 112 + (int32_t)i * 8; cv_line(0, y, 239, y, i & 1u ? RGB(28, 43, 79) : RGB(35, 49, 87)); }
     for (i = 0; i < 42u; ++i) {
         int32_t x = (int32_t)((i * 67u + 19u) % 237u) + 1, y = (int32_t)((i * 43u + 11u) % 145u) + 3;
         if (((i * 13u + beat / 24u) & 7u) < 5u) { uint16_t sc = i % 5u == 0u ? RGB(255, 220, 170) : RGB(150, 202, 245); cv_pset(x, y, sc); if (i % 9u == 0u) cv_line(x - 2, y, x + 2, y, sc); }
