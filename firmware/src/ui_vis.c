@@ -1072,14 +1072,7 @@ static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
 
 static void vis_alchemy(void)
 {
-    uint32_t i, beat;
-    uint32_t cycle;
-    /* Hold the scene clock still in silence; it follows the transport only
-       while note energy is animating the composition. */
-    uint32_t unused_beat_guard = 0u;
-    uint32_t unused_cycle_guard = 0u;
-    cycle = 0u;             /* four beats per bar, four bars per scene pair */
-    uint32_t in_cycle = beat % 4096u;
+    uint32_t i, beat, cycle, in_cycle;
     int32_t bass = vis_band_energy(0u, 8u);
     int32_t mids = vis_band_energy(8u, 21u);
     int32_t treble = vis_band_energy(21u, 32u);
@@ -1115,8 +1108,7 @@ static void vis_alchemy(void)
     }
     beat = vs.alchemy_beat;
     cycle = beat / 4096u;
-    (void)unused_beat_guard;
-    (void)unused_cycle_guard;
+    in_cycle = beat % 4096u;
     phase = vs.alchemy_phase;
     bass = bass * vs.alchemy_motion / 1000;
     mids = mids * vs.alchemy_motion / 1000;
