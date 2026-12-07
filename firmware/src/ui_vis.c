@@ -993,6 +993,7 @@ static void vis_media98(void)
     static const uint16_t low_col[3] = {RGB(255, 58, 35), RGB(255, 132, 32), RGB(255, 210, 64)};
     static const uint16_t mid_col[3] = {RGB(64, 255, 116), RGB(50, 220, 160), RGB(255, 70, 188)};
     static const uint16_t high_col[3] = {RGB(48, 205, 255), RGB(80, 120, 255), RGB(184, 110, 255)};
+    static const uint16_t spectrum_col[4] = {RGB(255, 92, 48), RGB(255, 205, 72), RGB(68, 238, 170), RGB(70, 180, 255)};
     uint32_t i, k, beat = vis_beat_q8();
     int32_t bass = vis_band_energy(0u, 8u);
     int32_t mids = vis_band_energy(8u, 21u);
@@ -1000,94 +1001,145 @@ static void vis_media98(void)
     int32_t note_bass = vis_note_band_energy(24u, 48u);
     int32_t note_mids = vis_note_band_energy(48u, 67u);
     int32_t note_treble = vis_note_band_energy(67u, 128u);
+    int32_t energy, glow;
     if (note_bass > bass) bass = note_bass;
     if (note_mids > mids) mids = note_mids;
     if (note_treble > treble) treble = note_treble;
-    /* Three independent frequency voices: bass drives the slow orbital body,
-       mids bend the ribbons, and treble adds quick, bright filaments. */
+    energy = bass;
+    if (mids > energy) energy = mids;
+    if (treble > energy) energy = treble;
+    glow = clamp((bass + mids + treble) / 3, 0, 1000);
+
+    /* Classic late-90s visualiser atmosphere: a deep blue/purple field,
+       subtle scanlines and a restrained glass frame. */
 #ifdef HORATIO_PLAITS
-    /* A restrained late-90s media-player glass field, drawn in the same two
-       clipped bands as the visualiser so it never needs a second framebuffer. */
     for (k = 0; k < 20u; ++k)
         cv_rect(0, (int32_t)k * 12, 240, 12,
-                mix565(RGB(4, 8, 26), RGB(24, 12, 50), (int32_t)k * 256 / 19));
-    for (k = 0; k < 240u; k += 6u)
-        cv_rect(0, (int32_t)k, 240, 1, RGB(15, 24, 48));
-    cv_rect(5, 22, 230, 1, RGB(35, 54, 92));
-    cv_rect(5, 217, 230, 1, RGB(35, 54, 92));
-    /* Receding holographic deck: converging perspective lines and layered
-       horizon bands create a real sense of depth behind the live geometry. */
-    for (k = 0; k < 7u; ++k) {
-        int32_t y = 148 + (int32_t)(k * k * 2u);
-        cv_line(0, 126, 120 - (int32_t)k * 25, y, RGB(22, 52, 100));
-        cv_line(240, 126, 120 + (int32_t)k * 25, y, RGB(22, 52, 100));
-        cv_line(0, y, 239, y, k & 1u ? RGB(18, 38, 78) : RGB(27, 45, 90));
+                mix565(RGB(3, 7, 24), RGB(25, 12, 48), (int32_t)k * 256 / 19));
+    for (k = 0; k < 240u; k += 4u)
+        cv_rect(0, (int32_t)k, 240, 1, RGB(12, 20, 43));
+    cv_rect(4, 20, 232, 1, RGB(42, 62, 108));
+    cv_rect(4, 221, 232, 1, RGB(42, 62, 108));
+    /* Receding perspective floor, with its brightness following the low end. */
+    for (k = 0; k < 8u; ++k) {
+        int32_t y = 151 + (int32_t)(k * k * 2u);
+        uint16_t c = mix565(RGB(13, 25, 58), RGB(35, 82, 142), bass / 1000);
+        cv_line(0, 128, 120 - (int32_t)k * 24, y, c);
+        cv_line(239, 128, 120 + (int32_t)k * 24, y, c);
+        cv_line(0, y, 239, y, k & 1u ? RGB(16, 30, 65) : RGB(25, 43, 82));
     }
-    /* Fine vertical vanishing-point rays read as a reflective glass floor. */
-    for (k = 0; k < 9u; ++k) {
-        int32_t x = (int32_t)k * 30;
-        cv_line(120, 126, x, 218, RGB(17, 35, 72));
-    }
+    for (k = 0; k < 9u; ++k)
+        cv_line(120, 128, (int32_t)k * 30, 220, RGB(16, 34, 72));
 #endif
+
+    /* Three warm, slowly rotating bass contours.  Their breathing radius is
+       driven by bass energy rather than free-running decorative motion. */
     for (i = 0; i < 3u; ++i) {
         int32_t px = 120, py = 120;
-        int32_t radius = 22 + (int32_t)i * 18 + bass / 24;
-        for (k = 0; k <= 72u; ++k) {
-            uint32_t a = beat * (1u + i) + k * 1024u / 72u;
-            int32_t r = radius + (int32_t)(isin(a * 2u) * (5 + bass / 70) >> 15);
+        int32_t radius = 20 + (int32_t)i * 17 + bass / 30;
+        for (k = 0; k <= 88u; ++k) {
+            uint32_t a = beat * (1u + i) + k * 1024u / 88u;
+            int32_t r = radius + (int32_t)(isin(a * 2u) * (4 + bass / 85) >> 15);
             int32_t x = 120 + (icos(a) * r >> 15);
-            int32_t y = 120 + (isin(a) * (r * 2 / 3) >> 15);
-            if (k) cv_line(px, py, x, y, low_col[i]);
+            int32_t y = 119 + (isin(a) * (r * 2 / 3) >> 15);
+            if (k) {
+                cv_line(px, py, x, y, low_col[i]);
+                if ((k & 3u) == 0u && bass > 100)
+                    cv_pset(x, y, mix565(low_col[i], C_WHITE, bass / 180));
+            }
             px = x; py = y;
         }
     }
-    for (i = 0; i < 3u; ++i) {
-        int32_t px = 120, py = 120;
-        for (k = 0; k <= 96u; ++k) {
-            uint32_t a = beat * (2u + i) + k * 1024u / 96u;
-            int32_t bend = (int32_t)(isin(a * (2u + i)) * (12 + mids / 48) >> 15);
-            int32_t rx = 38 + (int32_t)i * 13 + bend;
-            int32_t ry = 24 + (int32_t)i * 9 + (int32_t)(icos(a * 2u) * (8 + mids / 65) >> 15);
-            int32_t x = 120 + (icos(a + (uint32_t)(bend * 2)) * rx >> 15);
-            int32_t y = 120 + (isin(a * (2u + i) + i * 111u) * ry >> 15);
-            if (k) cv_line(px, py, x, y, mid_col[i]);
-            px = x; py = y;
+
+    /* Layered, flowing ribbons: the familiar soft-edged, liquid WMP motion.
+       Midrange bends the ribbons; the upper bands add fine luminous threads. */
+    for (i = 0; i < 4u; ++i) {
+        int32_t px = 0, py = 0;
+        for (k = 0; k <= 120u; ++k) {
+            int32_t x0 = (int32_t)k * 2;
+            uint32_t phase = beat * (2u + i) + k * (7u + i * 3u);
+            int32_t envelope = (int32_t)(isin(k * 1024u / 120u * 2u) + 32768) >> 1;
+            int32_t amp = 8 + mids / 42 + (int32_t)i * 3;
+            int32_t wave = (isin(phase + i * 91u) * amp >> 15);
+            int32_t fine = (icos(phase * (2u + i)) * (3 + treble / 95) >> 15);
+            int32_t y = 112 + (int32_t)i * 5 + wave + fine
+                      + (int32_t)(envelope * (bass / 90 + 4) / 32768);
+            if (k) {
+                uint16_t c = i < 2u ? mid_col[i] : high_col[i - 2u];
+                cv_line(px, py, x0, y, c);
+                if ((k & 1u) == 0u && treble > 100)
+                    cv_pset(x0, y - 1, mix565(c, C_WHITE, treble / 210));
+            }
+            px = x0; py = y;
         }
     }
+    /* Fine spectral filaments orbit the centre; no random note markers. */
+    for (i = 0; i < 24u; ++i) {
+        uint32_t a = beat * 3u + i * 1024u / 24u;
+        int32_t band = vs.bar[8u + (i * 23u / 24u)];
+        int32_t r = 34 + band * (18 + treble / 55) / 1000;
+        int32_t x = 120 + (icos(a) * r >> 15);
+        int32_t y = 119 + (isin(a) * r >> 15);
+        if (band > 65) {
+            int32_t len = 2 + band / 180;
+            uint16_t c = high_col[i % 3u];
+            cv_line(x - len, y, x + len, y, c);
+            cv_pset(x, y, C_WHITE);
+        }
+    }
+
 #ifdef HORATIO_PLAITS
-    /* A dimensional energy core: dark cast shadow, stacked glass shells,
-       offset specular highlight and a bright lower rim.  Bass swells its size. */
+    /* Polished glass-like energy core: its size and highlight respond to
+       bass, while the mid/high bands alter the inner colour and shimmer. */
     {
-        int32_t r = 18 + bass / 95;
-        int32_t y = 119 + (int32_t)(isin(beat * 2u) * 3 >> 15);
-        vis_ellipse(123, y + r / 2 + 5, r + 7, r / 3 + 3, RGB(3, 5, 20));
-        vis_ellipse(120, y, r + 5, r + 5, RGB(28, 22, 82));
-        vis_ellipse(120, y - 1, r + 2, r + 2, RGB(54, 42, 132));
-        vis_ellipse(120, y, r - 1, r - 1, RGB(18, 31, 83));
-        vis_ellipse(120, y + 3, r - 5, r - 8, RGB(10, 18, 52));
-        vis_circle(120, y, r + 5, RGB(74, 135, 220));
-        vis_circle(120, y, r + 2, RGB(36, 218, 238));
-        vis_circle(120, y, r - 2, RGB(93, 80, 190));
-        cv_line(120 - r / 2, y - r / 2, 120 + r / 3, y - r / 2, RGB(155, 238, 255));
+        int32_t r = 16 + bass / 105;
+        int32_t y = 119 + (int32_t)(isin(beat * 2u) * (2 + bass / 260) >> 15);
+        uint16_t inner = mix565(RGB(18, 25, 76), RGB(40, 88, 148), mids / 1000);
+        vis_ellipse(123, y + r / 2 + 5, r + 8, r / 3 + 4, RGB(2, 4, 18));
+        vis_ellipse(120, y, r + 6, r + 6, RGB(24, 20, 74));
+        vis_ellipse(120, y - 1, r + 3, r + 3, RGB(55, 48, 132));
+        vis_ellipse(120, y, r, r, inner);
+        vis_ellipse(120, y + 3, r - 5, r - 8, RGB(8, 17, 49));
+        vis_circle(120, y, r + 6, RGB(76, 132, 218));
+        vis_circle(120, y, r + 3, RGB(35, 214, 236));
+        vis_circle(120, y, r - 2, mix565(RGB(85, 72, 180), RGB(115, 190, 255), treble / 1000));
+        cv_line(120 - r / 2, y - r / 2, 120 + r / 3, y - r / 2, RGB(170, 242, 255));
         cv_line(120 - r / 2 - 2, y - r / 2 + 2, 120 - r / 3, y - r / 2 + 2, RGB(76, 145, 232));
         cv_line(120 - r / 3, y + r / 2 - 2, 120 + r / 2, y + r / 2 - 2, RGB(40, 190, 224));
-        /* Floating depth markers and tiny lens glints. */
-        cv_line(120 - r - 12, y, 120 - r - 5, y, RGB(92, 114, 224));
-        cv_line(120 + r + 5, y - 3, 120 + r + 12, y - 3, RGB(76, 211, 244));
+        if (glow > 80)
+            cv_line(120 - r / 3, y - r - 3, 120 + r / 3, y - r - 3,
+                    mix565(RGB(44, 90, 180), C_WHITE, glow / 850));
         cv_pset(120 - r / 2, y - r / 2, C_WHITE);
     }
 #endif
 
-    /* Treble transients become fine spokes and glittering points. */
-    for (i = 0; i < 18u; ++i) {
-        uint32_t a = beat * 5u + i * 1024u / 18u;
-        int32_t r = 38 + (int32_t)((vs.bar[21u + (i % 11u)] * (24 + treble / 30)) / 1000);
-        int32_t x = 120 + (icos(a) * r >> 15);
-        int32_t y = 120 + (isin(a) * r >> 15);
-        if (vs.bar[21u + (i % 11u)] > 90) {
-            cv_line(x - 3, y, x + 3, y, high_col[i % 3u]);
-            cv_line(x, y - 3, x, y + 3, high_col[i % 3u]);
+    /* A compact, three-dimensional spectrum deck along the lower edge.
+       Every column is a real FFT band; note pitch/velocity/envelope also
+       contribute through the bass, mid and treble band levels above. */
+    for (i = 0; i < 32u; ++i) {
+        int32_t x = 8 + (int32_t)i * 7;
+        int32_t h = vs.bar[i] * 34 / 1000;
+        int32_t cap = vs.cap[i] * 34 / 1000;
+        uint16_t c = spectrum_col[i < 7u ? 0u : (i < 15u ? 1u : (i < 23u ? 2u : 3u))];
+        int32_t shade = (int32_t)(i & 3u) * 18;
+        if (h > 0) {
+            cv_rect(x, 216 - h, 4, h, mix565(RGB(8, 13, 34), c, 105 + shade));
+            cv_line(x, 216 - h, x + 3, 216 - h, mix565(c, C_WHITE, 100 + treble / 12));
+            if (h > 5)
+                cv_line(x + 1, 216 - h + 2, x + 1, 215, mix565(c, RGB(12, 18, 44), 115));
         }
+        if (cap > h + 1)
+            cv_rect(x, 216 - cap, 4, 1, mix565(c, C_WHITE, 125));
+        cv_line(x, 217, x + 3, 217, RGB(20, 36, 72));
+    }
+    cv_line(6, 218, 234, 218, RGB(52, 74, 124));
+    cv_line(6, 219, 234, 219, RGB(12, 22, 48));
+
+    /* Restrained edge glows pulse with the actual summed note/audio energy. */
+    if (energy > 25) {
+        int32_t w = 2 + energy / 180;
+        cv_line(7, 28, 7, 28 + w * 3, mix565(RGB(38, 74, 160), RGB(85, 220, 255), energy / 1000));
+        cv_line(232, 28, 232, 28 + w * 3, mix565(RGB(74, 42, 150), RGB(230, 104, 220), energy / 1000));
     }
     cv_rect(0, 0, 240, 16, RGB(8, 13, 34));
 #ifdef HORATIO_PLAITS
