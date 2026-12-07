@@ -10,7 +10,7 @@
  * bands of 120 rows (the canvas holds 120): no cost to the audio. */
 #define VIS_N 3u
 extern void vis_event_reset(void);
-static const char *const VIS_NAME[VIS_N] = {"WHITECAP", "MEDIA PLAYER 98", "FIREWORKS"};
+static const char *const VIS_NAME[VIS_N] = {"WHITECAP", "WIN98", "FIREWORKS"};
 /* vis_on, vis_shown_last, vis_name_t: ui_draw.c; vis_style: panel.c (kept with the settings) */
 #define VIS_FFT 512u
 #define VIS_SG_W 48u                                /* spectrogram: 48 columns of 5 px, 72 rows of 3 px */
@@ -994,7 +994,7 @@ static void vis_media98(void)
     static const uint16_t mid_col[3] = {RGB(64, 255, 116), RGB(50, 220, 160), RGB(255, 70, 188)};
     static const uint16_t high_col[3] = {RGB(48, 205, 255), RGB(80, 120, 255), RGB(184, 110, 255)};
     static const uint16_t spectrum_col[4] = {RGB(255, 92, 48), RGB(255, 205, 72), RGB(68, 238, 170), RGB(70, 180, 255)};
-    uint32_t i, k, beat = vis_beat_q8();
+    uint32_t i, k, beat;
     int32_t bass = vis_band_energy(0u, 8u);
     int32_t mids = vis_band_energy(8u, 21u);
     int32_t treble = vis_band_energy(21u, 32u);
@@ -1009,6 +1009,7 @@ static void vis_media98(void)
     if (mids > energy) energy = mids;
     if (treble > energy) energy = treble;
     glow = clamp((bass + mids + treble) / 3, 0, 1000);
+    beat = energy > 20 ? vis_beat_q8() : 0u;
 
     /* Classic late-90s visualiser atmosphere: a deep blue/purple field,
        subtle scanlines and a restrained glass frame. */
@@ -1032,6 +1033,9 @@ static void vis_media98(void)
         cv_line(120, 128, (int32_t)k * 30, 220, RGB(16, 34, 72));
 #endif
 
+    /* In silence the visualiser becomes a still image: no free-running beat,
+       rotating contours, ribbon drift, orbiting filaments or falling spectrum peaks. */
+    if (energy > 20) {
     /* Three warm, slowly rotating bass contours.  Their breathing radius is
        driven by bass energy rather than free-running decorative motion. */
     for (i = 0; i < 3u; ++i) {
@@ -1089,30 +1093,11 @@ static void vis_media98(void)
     }
 
 #ifdef HORATIO_PLAITS
-    /* Polished glass-like energy core: its size and highlight respond to
-       bass, while the mid/high bands alter the inner colour and shimmer. */
-    {
-        int32_t r = 16 + bass / 105;
-        int32_t y = 119 + (int32_t)(isin(beat * 2u) * (2 + bass / 260) >> 15);
-        uint16_t inner = mix565(RGB(18, 25, 76), RGB(40, 88, 148), mids / 1000);
-        vis_ellipse(123, y + r / 2 + 5, r + 8, r / 3 + 4, RGB(2, 4, 18));
-        vis_ellipse(120, y, r + 6, r + 6, RGB(24, 20, 74));
-        vis_ellipse(120, y - 1, r + 3, r + 3, RGB(55, 48, 132));
-        vis_ellipse(120, y, r, r, inner);
-        vis_ellipse(120, y + 3, r - 5, r - 8, RGB(8, 17, 49));
-        vis_circle(120, y, r + 6, RGB(76, 132, 218));
-        vis_circle(120, y, r + 3, RGB(35, 214, 236));
-        vis_circle(120, y, r - 2, mix565(RGB(85, 72, 180), RGB(115, 190, 255), treble / 1000));
-        cv_line(120 - r / 2, y - r / 2, 120 + r / 3, y - r / 2, RGB(170, 242, 255));
-        cv_line(120 - r / 2 - 2, y - r / 2 + 2, 120 - r / 3, y - r / 2 + 2, RGB(76, 145, 232));
-        cv_line(120 - r / 3, y + r / 2 - 2, 120 + r / 2, y + r / 2 - 2, RGB(40, 190, 224));
-        if (glow > 80)
-            cv_line(120 - r / 3, y - r - 3, 120 + r / 3, y - r - 3,
-                    mix565(RGB(44, 90, 180), C_WHITE, glow / 850));
-        cv_pset(120 - r / 2, y - r / 2, C_WHITE);
-    }
-#endif
+    /* The former central glass core is intentionally absent. */
 
+    }
+
+    if (energy > 20) {
     /* A compact, three-dimensional spectrum deck along the lower edge.
        Every column is a real FFT band; note pitch/velocity/envelope also
        contribute through the bass, mid and treble band levels above. */
@@ -1141,12 +1126,13 @@ static void vis_media98(void)
         cv_line(7, 28, 7, 28 + w * 3, mix565(RGB(38, 74, 160), RGB(85, 220, 255), energy / 1000));
         cv_line(232, 28, 232, 28 + w * 3, mix565(RGB(74, 42, 150), RGB(230, 104, 220), energy / 1000));
     }
+    }
     cv_rect(0, 0, 240, 16, RGB(8, 13, 34));
 #ifdef HORATIO_PLAITS
-    cv_text(7, 2, &FONT_S, "HORATIO  /  MEDIA PLAYER 98", C_WHITE);
+    cv_text(7, 2, &FONT_S, "HORATIO  /  WIN98", C_WHITE);
     cv_text(202, 2, &FONT_S, "FM-1", RGB(112, 202, 232));
 #else
-    cv_text(7, 2, &FONT_S, "MEDIA PLAYER 98  /  NOW PLAYING", C_WHITE);
+    cv_text(7, 2, &FONT_S, "WIN98  /  NOW PLAYING", C_WHITE);
 #endif
 }
 static void vis_fireworks(void)
