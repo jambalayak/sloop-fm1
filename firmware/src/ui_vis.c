@@ -897,6 +897,19 @@ static void vis_fireworks_update(void)
         if (++p->age >= p->life) p->live = 0;
     }
 }
+/* Note strength follows the actual voice envelope while held, then the real
+ * release tail. */
+static int32_t vis_note_strength(const vis_firework_t *f)
+{
+    int32_t level = (int32_t)f->velocity * (76 + (int32_t)f->envelope * 180 / 255) / 127;
+    if (f->released) {
+        uint32_t remain = f->life > f->age ? f->life - f->age : 0u;
+        uint32_t total = 16u + f->release / 6u;
+        level = level * (int32_t)(remain > total ? total : remain) / (int32_t)total;
+    }
+    return clamp(level, 0, 255);
+}
+
 /* Notes influence the existing visualiser geometry rather than adding
  * independent markers. Pitch selects a frequency band; velocity and the live
  * voice envelope determine the amount of energy contributed. */
