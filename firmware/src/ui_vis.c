@@ -1098,7 +1098,6 @@ static void vis_media98(void)
         }
     }
 
-#ifdef HORATIO_PLAITS
     /* The former central glass core is intentionally absent. */
 
     }
