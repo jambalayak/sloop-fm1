@@ -32,6 +32,8 @@ static struct {
     int16_t wamp[4];                                /* WIRES: each string's swing (0..1000) */
     uint8_t wn[4];                                  /* its wave count (from the note) */
     uint32_t free_q8, last_ms, wph;                 /* beats (1/256) when stopped; the wires' phase */
+    uint32_t win98_phase;                          /* accumulated WIN98 animation phase */
+    int16_t win98_motion;                           /* smoothed note energy: 0 still, 1000 full motion */
     uint8_t lj_n;
 } vs;
 /* the spectrum's 32 bands: bins of the 512-point FFT at 22 050 Hz (43 Hz each), 40 Hz .. 10 kHz */
@@ -994,7 +996,7 @@ static void vis_media98(void)
     static const uint16_t mid_col[3] = {RGB(64, 255, 116), RGB(50, 220, 160), RGB(255, 70, 188)};
     static const uint16_t high_col[3] = {RGB(48, 205, 255), RGB(80, 120, 255), RGB(184, 110, 255)};
     static const uint16_t spectrum_col[4] = {RGB(255, 92, 48), RGB(255, 205, 72), RGB(68, 238, 170), RGB(70, 180, 255)};
-    uint32_t i, k, beat;
+    uint32_t i, k, phase;
     int32_t bass = vis_band_energy(0u, 8u);
     int32_t mids = vis_band_energy(8u, 21u);
     int32_t treble = vis_band_energy(21u, 32u);
@@ -1015,7 +1017,27 @@ static void vis_media98(void)
         energy = 0;
     }
     glow = clamp((bass + mids + treble) / 3, 0, 1000);
-    beat = energy > 20 ? vis_beat_q8() : 0u;
+    /* Keep the complete wireframe visible in silence. Only its movement is
+       gated by note energy, with a smooth attack and a longer release. */
+    if (cv_oy == 0) {
+        int32_t motion = vs.win98_motion;
+        if (energy > motion) {
+            int32_t step = (energy - motion) / 8;
+            motion += step > 0 ? step : 1;
+        } else if (energy < motion) {
+            int32_t step = (motion - energy) / 18;
+            motion -= step > 0 ? step : 1;
+        }
+        vs.win98_motion = (int16_t)clamp(motion, 0, 1000);
+        if (vs.win98_motion > 0)
+            vs.win98_phase += (uint32_t)(vs.win98_motion * 3 / 100);
+    }
+    phase = vs.win98_phase;
+    /* The motion amount also controls how far the geometry can flex. */
+    bass = bass * vs.win98_motion / 1000;
+    mids = mids * vs.win98_motion / 1000;
+    treble = treble * vs.win98_motion / 1000;
+    energy = energy * vs.win98_motion / 1000;
 
     /* Classic late-90s visualiser atmosphere: a deep blue/purple field,
        subtle scanlines and a restrained glass frame. */
@@ -1039,16 +1061,15 @@ static void vis_media98(void)
         cv_line(120, 128, (int32_t)k * 30, 220, RGB(16, 34, 72));
 #endif
 
-    /* In silence the visualiser becomes a still image: no free-running beat,
-       rotating contours, ribbon drift, orbiting filaments or falling spectrum peaks. */
-    if (energy > 20) {
+    /* Geometry remains visible at rest; the accumulated phase only advances
+       while note energy is present and has ramped the motion amount upward. */
     /* Three warm, slowly rotating bass contours.  Their breathing radius is
        driven by bass energy rather than free-running decorative motion. */
     for (i = 0; i < 3u; ++i) {
         int32_t px = 120, py = 120;
         int32_t radius = 20 + (int32_t)i * 17 + bass / 30;
         for (k = 0; k <= 88u; ++k) {
-            uint32_t a = beat * (1u + i) + k * 1024u / 88u;
+            uint32_t a = phase * (1u + i) + k * 1024u / 88u;
             int32_t r = radius + (int32_t)(isin(a * 2u) * (4 + bass / 85) >> 15);
             int32_t x = 120 + (icos(a) * r >> 15);
             int32_t y = 119 + (isin(a) * (r * 2 / 3) >> 15);
@@ -1067,11 +1088,11 @@ static void vis_media98(void)
         int32_t px = 0, py = 0;
         for (k = 0; k <= 120u; ++k) {
             int32_t x0 = (int32_t)k * 2;
-            uint32_t phase = beat * (2u + i) + k * (7u + i * 3u);
+            uint32_t wave_phase = phase * (2u + i) + k * (7u + i * 3u);
             int32_t envelope = (int32_t)(isin(k * 1024u / 120u * 2u) + 32768) >> 1;
             int32_t amp = 8 + mids / 42 + (int32_t)i * 3;
-            int32_t wave = (isin(phase + i * 91u) * amp >> 15);
-            int32_t fine = (icos(phase * (2u + i)) * (3 + treble / 95) >> 15);
+            int32_t wave = (isin(wave_phase + i * 91u) * amp >> 15);
+            int32_t fine = (icos(wave_phase * (2u + i)) * (3 + treble / 95) >> 15);
             int32_t y = 112 + (int32_t)i * 5 + wave + fine
                       + (int32_t)(envelope * (bass / 90 + 4) / 32768);
             if (k) {
@@ -1085,7 +1106,7 @@ static void vis_media98(void)
     }
     /* Fine spectral filaments orbit the centre; no random note markers. */
     for (i = 0; i < 24u; ++i) {
-        uint32_t a = beat * 3u + i * 1024u / 24u;
+        uint32_t a = phase * 3u + i * 1024u / 24u;
         int32_t band = vs.bar[8u + (i * 23u / 24u)];
         int32_t r = 34 + band * (18 + treble / 55) / 1000;
         int32_t x = 120 + (icos(a) * r >> 15);
@@ -1100,16 +1121,14 @@ static void vis_media98(void)
 
     /* The former central glass core is intentionally absent. */
 
-    }
 
-    if (energy > 20) {
     /* A compact, three-dimensional spectrum deck along the lower edge.
        Every column is a real FFT band; note pitch/velocity/envelope also
        contribute through the bass, mid and treble band levels above. */
     for (i = 0; i < 32u; ++i) {
         int32_t x = 8 + (int32_t)i * 7;
-        int32_t h = vs.bar[i] * 34 / 1000;
-        int32_t cap = vs.cap[i] * 34 / 1000;
+        int32_t h = vs.bar[i] * vs.win98_motion * 34 / 1000000;
+        int32_t cap = vs.cap[i] * vs.win98_motion * 34 / 1000000;
         uint16_t c = spectrum_col[i < 7u ? 0u : (i < 15u ? 1u : (i < 23u ? 2u : 3u))];
         int32_t shade = (int32_t)(i & 3u) * 18;
         if (h > 0) {
@@ -1130,7 +1149,6 @@ static void vis_media98(void)
         int32_t w = 2 + energy / 180;
         cv_line(7, 28, 7, 28 + w * 3, mix565(RGB(38, 74, 160), RGB(85, 220, 255), energy / 1000));
         cv_line(232, 28, 232, 28 + w * 3, mix565(RGB(74, 42, 150), RGB(230, 104, 220), energy / 1000));
-    }
     }
     cv_rect(0, 0, 240, 16, RGB(8, 13, 34));
 #ifdef HORATIO_PLAITS
