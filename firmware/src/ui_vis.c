@@ -1001,13 +1001,19 @@ static void vis_media98(void)
     int32_t note_bass = vis_note_band_energy(24u, 48u);
     int32_t note_mids = vis_note_band_energy(48u, 67u);
     int32_t note_treble = vis_note_band_energy(67u, 128u);
-    int32_t energy, glow;
-    if (note_bass > bass) bass = note_bass;
-    if (note_mids > mids) mids = note_mids;
-    if (note_treble > treble) treble = note_treble;
-    energy = bass;
-    if (mids > energy) energy = mids;
-    if (treble > energy) energy = treble;
+    int32_t energy = note_bass, glow;
+    if (note_mids > energy) energy = note_mids;
+    if (note_treble > energy) energy = note_treble;
+    /* Only live note envelopes animate this visualiser. Audio-buffer residue,
+       reverb tails or background FFT noise must not keep the scene moving. */
+    if (energy > 20) {
+        if (note_bass > bass) bass = note_bass;
+        if (note_mids > mids) mids = note_mids;
+        if (note_treble > treble) treble = note_treble;
+    } else {
+        bass = mids = treble = 0;
+        energy = 0;
+    }
     glow = clamp((bass + mids + treble) / 3, 0, 1000);
     beat = energy > 20 ? vis_beat_q8() : 0u;
 
