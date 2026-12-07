@@ -865,7 +865,10 @@ static void vis_fireworks_update(void)
             if (++f->age >= f->life) f->live = 0;
         }
     }
-    if (vis_style % VIS_N != 2u) return; /* note envelopes still update for the other styles */
+    if (vis_style % VIS_N != 2u) {
+        for (i = 0; i < VIS_SPARKS; ++i) vis_sparks[i].live = 0;
+        return; /* note envelopes still update for the other styles */
+    }
     for (i = 0; i < VIS_SPARKS; ++i) {
         vis_spark_t *p = &vis_sparks[i];
         vis_firework_t *f;
@@ -934,7 +937,7 @@ static void vis_whitecap_notes(void)
         if (strength < 2) continue;
         x = 8 + clamp((int32_t)f->note - 24, 0, 60) * 224 / 60;
         y = clamp(194 - ((int32_t)f->note - 24) * 2, 48, 194);
-        pulse = f->held ? (int32_t)(isin(beat * (2u + f->model % 3u) + i * 97u) + 32768) / 65535 : 0;
+        pulse = f->held ? (int32_t)((isin(beat * (2u + f->model % 3u) + i * 97u) + 32768) >> 8) : 0;
         radius = 3 + strength / (f->note < 48u ? 18 : (f->note < 67u ? 24 : 32)) + pulse / 2;
         c = vis_note_colour(f);
         dim = mix565(RGB(5, 8, 24), c, strength);
