@@ -836,13 +836,17 @@ static void vis_fireworks_update(void)
                 f->life = f->age + 2u;
             } else if (!f->released) {
                 uint32_t k;
-                uint32_t tail = 8u + f->release / 3u;
+                uint32_t tail = 12u + f->release / 3u;
                 f->held = 0;
                 f->released = 1;
-                f->life = f->age + tail;
+                /* Keep the group metadata alive until the last staggered spark
+                   has faded, rather than ending every part on one frame. */
+                f->life = f->age + tail + 14u;
                 for (k = 0; k < VIS_SPARKS; ++k)
-                    if (vis_sparks[k].live && vis_sparks[k].group == i)
-                        vis_sparks[k].life = vis_sparks[k].age + tail;
+                    if (vis_sparks[k].live && vis_sparks[k].group == i) {
+                        uint32_t stagger = vis_rand() % 15u;
+                        vis_sparks[k].life = vis_sparks[k].age + tail + stagger;
+                    }
             }
             {
                 int32_t la = lfo < 0 ? -lfo : lfo;
@@ -1083,8 +1087,13 @@ static void vis_fireworks(void)
         vis_firework_t *f = &vis_fw_groups[p->group];
         uint32_t palette = (p->colour + f->model + f->preset + f->spectral / 48u) % 12u;
         uint32_t shade = (p->age / (6u + f->velocity / 32u)) % 3u;
+        uint32_t remaining = p->life > p->age ? p->life - p->age : 0u;
         uint16_t c = col[palette][shade];
         int32_t x = p->x / 16, y = p->y / 16;
+        /* Each spark dims over its own final frames; the randomised end times
+           make the burst fragment naturally instead of disappearing together. */
+        if (!f->held && remaining < 10u)
+            c = mix565(RGB(0, 0, 0), c, (int32_t)(remaining * 256u / 10u));
         int32_t mx = x - p->vx / 7, my = y - p->vy / 7;
         int32_t tx = x - p->vx / 3, ty = y - p->vy / 3;
         /* Bright moving head, luminous body and a dimmer tapered tail.
