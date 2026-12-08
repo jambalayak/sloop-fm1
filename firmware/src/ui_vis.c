@@ -1081,19 +1081,26 @@ static void vis_spiderbite(void)
         uint16_t body = mix565(RGB(25, 12, 35), C_WHITE, vs.spider_t * 2);
         uint16_t eye = mix565(RGB(80, 30, 70), RGB(255, 225, 185), vs.spider_t * 2);
         int32_t side;
-        /* Four pairs of bent legs, splayed along and across the direction of travel. */
+        /* Four evenly spaced pairs fan out from the thorax on both sides.
+           Each pair gets its own longitudinal sweep, so all eight legs stay
+           visibly separated even at the small 240-pixel display size. */
         for (side = -1; side <= 1; side += 2) {
             int32_t k;
             for (k = 0; k < 4; ++k) {
-                /* All eight legs root on the compact thorax, never on the head.
-                   Keep the four attachment points within a 3-pixel body span. */
-                int32_t along = k - 1;
+                static const int8_t root_along[4] = {-3, -1, 1, 3};
+                static const int8_t elbow_sweep[4] = {-5, -2, 2, 5};
+                static const int8_t foot_sweep[4] = {-9, -4, 4, 9};
+                int32_t along = root_along[k];
                 int32_t lx = sx + (dx * along >> 15);
                 int32_t ly = sy + (dy * along >> 15);
-                int32_t elbow_x = lx + (tx * side * (leg + k) >> 15) + (dx * (side * (k - 1)) >> 15);
-                int32_t elbow_y = ly + (ty * side * (leg + k) >> 15) + (dy * (side * (k - 1)) >> 15);
-                int32_t foot_x = lx + (tx * side * (leg + 4 + k) >> 15) + (dx * (side * (k - 2) * 2) >> 15);
-                int32_t foot_y = ly + (ty * side * (leg + 4 + k) >> 15) + (dy * (side * (k - 2) * 2) >> 15);
+                int32_t elbow_x = lx + (tx * side * (leg + 3 + k) >> 15) +
+                                  (dx * elbow_sweep[k] >> 15);
+                int32_t elbow_y = ly + (ty * side * (leg + 3 + k) >> 15) +
+                                  (dy * elbow_sweep[k] >> 15);
+                int32_t foot_x = lx + (tx * side * (leg + 10 + k) >> 15) +
+                                 (dx * foot_sweep[k] >> 15);
+                int32_t foot_y = ly + (ty * side * (leg + 10 + k) >> 15) +
+                                 (dy * foot_sweep[k] >> 15);
                 cv_line(lx, ly, elbow_x, elbow_y, body);
                 cv_line(elbow_x, elbow_y, foot_x, foot_y, body);
             }
