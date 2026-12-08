@@ -368,14 +368,18 @@ def check(img, syms, dis, rt):
                 insn_addr = int(mm.group(1), 16)
                 symbols = []
                 for symbol_line in syms.splitlines():
-                    sm = re.match(r"^([0-9a-f]+)\s+\S+\s+(\.text\S*)\s+([0-9a-f]+)\s+(.+)$", symbol_line)
-                    if sm:
-                        addr = int(sm.group(1), 16)
+                    fields = symbol_line.split()
+                    if len(fields) < 3 or not re.fullmatch(r"[0-9a-fA-F]+", fields[0]):
+                        continue
+                    section = next((field for field in fields[1:] if field == ".text" or field.startswith(".text.")), None)
+                    if section:
+                        addr = int(fields[0], 16)
                         if addr <= insn_addr:
-                            symbols.append((addr, sm.group(4).strip()))
+                            symbols.append((addr, fields[-1]))
                 owner = max(symbols, default=(0, "<unknown symbol>"))
                 context = " | ".join(x.strip() for x in dis_lines[max(0, i - 3):i + 4])
-                errors.append(f"reference to ROM address {val:#010x} at {insn_addr:#x}, nearest .text symbol {owner[1]} ({owner[0]:#x}): {context}")
+                sample = " || ".join(x.strip() for x in syms.splitlines() if ".text" in x)[:700]
+                errors.append(f"reference to ROM address {val:#010x} at {insn_addr:#x}, nearest .text symbol {owner[1]} ({owner[0]:#x}); .text symbol entries: {len(symbols)}; sample: {sample}; instruction: {context}")
     if len(img) > APP_SLOT:
         errors.append(f"image {len(img)} B exceeds the app slot")
 
