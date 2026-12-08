@@ -8,7 +8,6 @@ on:
   pull_request:
     branches:
       - plaits-development
-      - horatio-splash-visualizer
 
 permissions:
   contents: read
