@@ -297,167 +297,186 @@ def synthwave_splash():
     if os.environ.get("HORATIO_PLAITS", "0") != "1":
         return synthwave_splash_legacy()
 
-    # Native-resolution, hand-pixelled 16-bit frigate scene.  Every shape is
-    # drawn directly on the 240x188 canvas: no antialiasing or smooth scaling.
+    # 240x188 native-resolution outrun scene based on the supplied HORATIO
+    # reference: striped sunset, violet storm clouds, black frigate, cyan
+    # wake, mountain silhouettes and a luminous perspective grid.
     W, H = 240, 188
     pal = [
-        (5, 8, 28),       # 0 deep night
-        (13, 19, 48),     # 1 shadow navy
-        (25, 34, 73),     # 2 distant blue
-        (42, 57, 103),    # 3 slate blue
-        (65, 91, 132),    # 4 sea / sky blue
-        (105, 137, 164),  # 5 pale blue
-        (164, 188, 190),  # 6 moonlit highlight
-        (236, 218, 174),  # 7 sail canvas
-        (194, 165, 119),  # 8 sail shade / timber
-        (126, 86, 70),    # 9 hull shadow
-        (76, 49, 53),     # 10 hull dark
-        (226, 173, 104),  # 11 warm gold
-        (246, 211, 148),  # 12 lantern / warm highlight
-        (23, 71, 105),    # 13 ocean
-        (33, 119, 151),   # 14 wave highlight
-        (112, 202, 197),  # 15 foam / sparkle
+        (3, 2, 24),       # 0 midnight
+        (8, 5, 42),       # 1 deep navy
+        (19, 9, 69),      # 2 indigo
+        (43, 15, 105),    # 3 violet shadow
+        (91, 20, 151),    # 4 purple
+        (157, 20, 180),   # 5 electric violet
+        (226, 25, 174),   # 6 hot magenta
+        (255, 65, 151),   # 7 pink
+        (255, 132, 111),  # 8 coral
+        (255, 190, 89),   # 9 orange
+        (255, 226, 119),  # 10 sunset gold
+        (255, 244, 190),  # 11 warm highlight
+        (10, 54, 133),    # 12 ocean blue
+        (13, 119, 207),   # 13 electric blue
+        (16, 211, 244),   # 14 cyan
+        (170, 250, 255),  # 15 ice glint
     ]
     im = Image.new("RGB", (W, H), pal[0])
     d = ImageDraw.Draw(im)
 
-    # Twilight sky: stepped colour bands and a low, distant horizon.
-    d.rectangle((0, 0, 239, 103), fill=pal[1])
-    d.rectangle((0, 14, 239, 75), fill=pal[2])
-    d.rectangle((0, 76, 239, 105), fill=pal[3])
-    d.rectangle((0, 88, 239, 107), fill=pal[4])
-    d.rectangle((0, 98, 239, 110), fill=pal[5])
-    # Broken clouds use chunky stepped clusters, not soft gradients.
-    for x, y, w in [(8,24,34),(42,18,26),(170,23,35),(199,31,25),(20,54,29),(187,57,34)]:
-        d.rectangle((x,y,x+w,y+3), fill=pal[3])
-        d.rectangle((x+5,y-3,x+w-7,y), fill=pal[3])
-        d.rectangle((x+10,y+4,x+w-3,y+6), fill=pal[2])
-    # Warm horizon glow, partially broken by the rigging.
-    d.rectangle((0, 91, 239, 98), fill=pal[11])
-    d.rectangle((0, 99, 239, 103), fill=pal[8])
-    d.line((0, 104, 239, 104), fill=pal[6], width=1)
+    # Deep starfield with subtle horizontal CRT scanlines.
+    d.rectangle((0, 0, 239, 114), fill=pal[1])
+    for y in range(2, 114, 4):
+        d.line((0, y, 239, y), fill=pal[2], width=1)
+    for x, y in [(12,9),(34,24),(56,7),(82,18),(103,5),(145,12),
+                 (169,25),(198,8),(225,18),(18,54),(42,39),(207,51),
+                 (231,69),(27,83),(190,76),(75,31),(155,48)]:
+        d.point((x,y), fill=pal[15] if (x+y) % 3 else pal[7])
+        if (x+y) % 4 == 0:
+            d.line((x-2,y,x+2,y), fill=pal[6], width=1)
+            d.line((x,y-2,x,y+2), fill=pal[6], width=1)
 
-    # Distant island silhouettes give the ship a strong adventure-game setting.
-    d.polygon([(0,100),(15,86),(25,91),(39,78),(53,94),(70,100),(0,108)], fill=pal[2])
-    d.polygon([(240,99),(224,84),(213,91),(198,79),(184,95),(169,102),(240,108)], fill=pal[2])
-    d.line((15,86,25,91,39,78,53,94), fill=pal[4], width=1)
-    d.line((224,84,213,91,198,79,184,95), fill=pal[4], width=1)
+    # Huge striped sunset. Its upper half is gold; the lower half shifts to
+    # pink and violet through broad, clean horizontal cut-outs.
+    d.ellipse((60, 8, 180, 128), fill=pal[9], outline=pal[7], width=2)
+    d.ellipse((66, 14, 174, 122), fill=pal[10])
+    for y, col, h in [(48,8,4),(57,7,4),(67,6,4),(77,6,4),
+                      (87,5,4),(97,5,4),(107,4,4),(117,3,4)]:
+        d.rectangle((52, y, 188, y+h), fill=col and pal[col])
 
-    # Small square stars and glints, arranged around the mast.
-    for x,y in [(14,12),(34,39),(59,10),(81,31),(153,12),(184,43),(217,14),(228,55),(10,69),(202,68)]:
-        d.rectangle((x,y,x+1,y+1), fill=pal[12])
-    d.rectangle((28,17,30,17), fill=pal[6])
-    d.rectangle((207,25,209,25), fill=pal[6])
+    # Stepped, glowing cloud banks frame the ship without covering the sun.
+    for side in (0, 1):
+        if side == 0:
+            shapes = [
+                [(0,83),(8,78),(13,70),(22,69),(29,75),(34,85),
+                 (43,88),(51,98),(61,104),(0,108)],
+                [(0,92),(9,86),(17,88),(24,97),(36,99),(45,108),(0,112)]
+            ]
+        else:
+            shapes = [
+                [(240,81),(231,76),(226,68),(217,69),(210,76),(205,86),
+                 (196,90),(187,99),(178,104),(240,108)],
+                [(240,91),(231,85),(223,88),(216,97),(204,100),(195,108),(240,112)]
+            ]
+        for poly in shapes:
+            d.polygon(poly, fill=pal[4])
+            d.line(poly[:len(poly)-1], fill=pal[6], width=2)
+        # Bright stepped cloud tops.
+        if side == 0:
+            d.line([(0,83),(8,78),(13,70),(22,69),(29,75),(34,85)], fill=pal[7], width=2)
+        else:
+            d.line([(240,81),(231,76),(226,68),(217,69),(210,76),(205,86)], fill=pal[7], width=2)
 
-    # Moon behind the upper rigging, drawn as stepped pixel clusters.
-    d.rectangle((174,7,193,7), fill=pal[11])
-    d.rectangle((169,12,198,27), fill=pal[11])
-    d.rectangle((174,28,193,31), fill=pal[11])
-    d.rectangle((175,11,194,26), fill=pal[12])
-    d.rectangle((185,11,194,26), fill=pal[11])
-    d.rectangle((180,15,183,17), fill=pal[7])
+    # Distant jagged mountain ranges and their neon ridgelines.
+    left = [(0,119),(18,91),(29,101),(42,86),(57,105),(76,119)]
+    right = [(240,119),(222,92),(210,102),(197,87),(181,106),(164,119)]
+    d.polygon(left + [(0,126)], fill=pal[2])
+    d.polygon(right + [(240,126)], fill=pal[2])
+    d.line(left, fill=pal[5], width=2)
+    d.line(right, fill=pal[5], width=2)
+    d.line([(18,95),(30,111),(42,91),(55,112)], fill=pal[4], width=1)
+    d.line([(222,96),(210,112),(197,92),(184,113)], fill=pal[4], width=1)
+    d.line((0,119,239,119), fill=pal[14], width=2)
 
-    # Three-masted square-rigged frigate: rigging first, then canvas and spars.
-    # Mast tops, yards and shrouds are deliberately stepped and high-contrast.
-    d.line((117,7,117,133), fill=pal[8], width=3)
-    d.line((117,15,117,133), fill=pal[11], width=1)
-    d.line((78,39,117,16,157,39), fill=pal[8], width=1)
-    d.line((63,63,117,34,174,63), fill=pal[8], width=1)
-    d.line((49,88,117,58,190,88), fill=pal[8], width=1)
-    d.line((78,39,63,63,49,88), fill=pal[6], width=1)
-    d.line((157,39,174,63,190,88), fill=pal[6], width=1)
-    # Yard arms and their small gold end caps.
-    for y, x0, x1 in [(35,91,145),(58,75,160),(82,58,178)]:
-        d.line((x0,y,x1,y), fill=pal[8], width=2)
-        d.point((x0,y), fill=pal[12])
-        d.point((x1,y), fill=pal[12])
+    # Rigging behind the sails: three masts, yards, stays and a pennant.
+    rig = pal[6]
+    d.line((120, 13, 120, 126), fill=rig, width=2)
+    d.line((120, 17, 120, 125), fill=pal[7], width=1)
+    d.polygon([(120,15),(139,21),(120,26)], fill=pal[5])
+    d.line((120,22,90,48,58,94), fill=pal[7], width=1)
+    d.line((120,22,151,48,190,94), fill=pal[7], width=1)
+    d.line((120,38,76,67,47,105), fill=pal[6], width=1)
+    d.line((120,38,166,67,194,104), fill=pal[6], width=1)
+    d.line((120,55,52,92,44,116), fill=pal[7], width=1)
+    d.line((120,55,183,91,196,115), fill=pal[7], width=1)
+    for y, x0, x1 in [(37,99,143),(57,79,160),(79,60,180),(99,47,193)]:
+        d.line((x0,y,x1,y), fill=pal[6], width=2)
+        d.point((x0,y), fill=pal[11])
+        d.point((x1,y), fill=pal[11])
 
-    # Rear and fore sails, with stepped canvas highlights and shaded leeches.
-    d.polygon([(119,20),(143,31),(146,49),(119,43)], fill=pal[7], outline=pal[8])
-    d.polygon([(121,24),(139,33),(140,42),(121,37)], fill=pal[6])
-    d.polygon([(116,39),(153,54),(162,78),(116,65)], fill=pal[7], outline=pal[8])
-    d.polygon([(119,44),(149,57),(155,70),(119,59)], fill=pal[6])
-    d.polygon([(114,64),(170,82),(184,106),(112,91)], fill=pal[7], outline=pal[8])
-    d.polygon([(118,69),(163,84),(175,99),(118,87)], fill=pal[6])
-    d.polygon([(114,39),(88,51),(77,71),(113,64)], fill=pal[7], outline=pal[8])
-    d.polygon([(111,45),(91,55),(83,66),(111,60)], fill=pal[6])
-    d.polygon([(112,64),(69,79),(57,101),(112,89)], fill=pal[7], outline=pal[8])
-    d.polygon([(108,70),(75,82),(65,95),(108,86)], fill=pal[6])
-    d.polygon([(112,88),(55,103),(47,117),(113,108)], fill=pal[7], outline=pal[8])
-    # Sail seams and reefing lines.
-    for x,y in [(132,30),(139,54),(149,78),(96,53),(82,82),(73,105)]:
-        d.line((x,y,x+1,y+8), fill=pal[8], width=1)
-    # Pennant and tiny flags.
-    d.polygon([(117,8),(132,13),(117,16)], fill=pal[11])
-    d.polygon([(117,19),(107,23),(117,24)], fill=pal[12])
+    # Dark, billowing square sails with saturated violet edge-light.
+    ink = pal[0]
+    d.polygon([(122,22),(141,31),(145,49),(121,43)], fill=ink, outline=pal[6])
+    d.polygon([(120,43),(151,55),(163,80),(119,68)], fill=ink, outline=pal[6])
+    d.polygon([(118,67),(166,83),(184,109),(115,94)], fill=ink, outline=pal[7])
+    d.polygon([(118,43),(99,52),(87,71),(117,66)], fill=pal[1], outline=pal[6])
+    d.polygon([(116,66),(76,80),(63,103),(115,91)], fill=pal[1], outline=pal[6])
+    d.polygon([(114,90),(58,105),(49,121),(115,111)], fill=pal[1], outline=pal[7])
+    # Thin illuminated sail seams and spars.
+    for x1,y1,x2,y2 in [(127,27,132,44),(128,48,143,73),(130,73,153,99),
+                        (105,50,96,67),(99,76,83,96),(87,101,72,115)]:
+        d.line((x1,y1,x2,y2), fill=pal[4], width=1)
+    d.line((120,17,120,118), fill=pal[7], width=1)
 
-    # Deck, forecastle and long wooden hull with a raised stern and pointed bow.
-    d.polygon([(40,113),(53,108),(105,106),(160,103),(196,99),(187,117),
-               (171,128),(143,134),(81,132),(56,125)], fill=pal[10], outline=pal[8])
-    d.polygon([(48,113),(108,111),(185,105),(178,116),(158,125),(88,126),(58,121)],
-              fill=pal[9])
-    d.line((45,112,187,103), fill=pal[12], width=2)
-    d.line((57,119,169,117), fill=pal[8], width=1)
-    d.line((70,126,151,128), fill=pal[10], width=2)
-    # Gun ports and deck lights.
-    for x in (75,91,107,123,139,155):
-        d.rectangle((x,116,x+3,118), fill=pal[0])
-        d.point((x+1,115), fill=pal[11])
-    d.rectangle((53,108,69,112), fill=pal[8])
-    d.rectangle((164,101,181,105), fill=pal[8])
-    d.rectangle((178,99,184,103), fill=pal[12])
+    # A long, near-black frigate hull with magenta deck lights and gunports.
+    d.polygon([(39,119),(53,113),(105,111),(158,108),(198,101),
+               (188,121),(171,133),(145,138),(79,135),(53,128)],
+              fill=pal[0], outline=pal[6])
+    d.polygon([(48,119),(109,116),(187,108),(177,122),(157,131),
+               (87,130),(58,126)], fill=pal[1])
+    d.line((44,117,190,105), fill=pal[7], width=2)
+    d.line((56,125,166,123), fill=pal[5], width=1)
+    for x in (72,88,104,120,136,152):
+        d.rectangle((x,120,x+4,122), fill=pal[0])
+        d.point((x+1,119), fill=pal[8])
+    d.line((52,113,67,108,83,109), fill=pal[7], width=1)
+    d.rectangle((169,103,183,109), fill=pal[1])
+    d.point((178,104), fill=pal[11])
 
-    # Forecastle rail, cabin windows and a small stern lantern.
-    d.line((51,108,66,103,80,104), fill=pal[12], width=1)
-    d.rectangle((166,95,181,102), fill=pal[9])
-    d.rectangle((170,97,173,99), fill=pal[12])
-    d.rectangle((177,97,179,99), fill=pal[12])
-    d.rectangle((185,99,188,105), fill=pal[11])
+    # Electric cyan bow spray and broken, sound-wave-like reflections.
+    d.polygon([(37,137),(58,134),(78,138),(99,132),(119,139),
+               (143,132),(163,137),(190,130),(178,143),(151,141),
+               (128,146),(103,141),(79,145),(55,141)], fill=pal[13])
+    d.line((44,136,67,138,87,135,107,140,129,136,151,140,176,135),
+           fill=pal[14], width=2)
+    d.line((57,140,78,141,96,139), fill=pal[15], width=1)
+    d.line((137,141,158,139,180,141), fill=pal[15], width=1)
 
-    # Ocean: deep horizontal bands with chunky wave crests and wake pixels.
-    d.rectangle((0,111,239,150), fill=pal[13])
-    d.rectangle((0,111,239,114), fill=pal[4])
-    for y in (119,127,136,145):
-        d.line((0,y,239,y), fill=pal[2], width=1)
-    for x,y,w in [(5,118,22),(37,124,18),(188,119,27),(213,130,20),
-                  (12,139,31),(53,145,23),(167,140,28),(202,147,26)]:
-        d.rectangle((x,y,x+w,y+1), fill=pal[14])
-        d.rectangle((x+4,y-2,x+w-5,y-1), fill=pal[4])
-    # Broken reflection and foamy bow wake.
-    d.polygon([(44,132),(66,132),(83,135),(102,132),(126,136),(148,132),
-               (177,135),(195,132),(184,140),(154,138),(131,142),(106,138),
-               (82,141),(61,137)], fill=pal[14])
-    d.line((50,134,72,136,91,134,111,138), fill=pal[15], width=1)
-    d.line((149,136,169,134,188,136), fill=pal[15], width=1)
+    # Neon ocean bands. A perspective grid opens toward the viewer below the title.
+    d.rectangle((0,121,239,187), fill=pal[1])
+    for y in (124,130,137,145,154,165,178):
+        d.line((0,y,239,y), fill=pal[3] if y < 150 else pal[4], width=1)
+    for x in range(-150, 391, 22):
+        d.line((120,121,x,187), fill=pal[3], width=1)
+    # Horizontal cyan and magenta water streaks keep the sea alive.
+    for x,y,w in [(4,126,31),(42,132,20),(181,127,36),(211,137,22),
+                  (12,148,27),(52,153,19),(169,149,31),(203,158,24),
+                  (22,171,36),(177,176,39)]:
+        d.line((x,y,x+w,y), fill=pal[14] if y < 150 else pal[6], width=1)
 
-    # Lower title-water becomes a dark, clean plaque for legibility.
-    d.rectangle((0,151,239,187), fill=pal[0])
-    for y in (154,161,169,178,187):
-        d.line((0,y,239,y), fill=pal[2], width=1)
-    for x in range(-100,341,24):
-        d.line((120,151,x,187), fill=pal[2], width=1)
-
-    # Compact engraved HORATIO wordmark, retained from the established splash.
-    dark, edge, gold = pal[1], pal[8], pal[12]
-    d.rectangle((25,151,215,179), fill=dark)
-    d.line((29,152,211,152), fill=edge, width=1)
-    d.line((29,178,211,178), fill=edge, width=1)
+    # Large pixel-serif HORATIO wordmark, echoing the bright engraved title.
     glyphs = {
-        "H": [((0,0),(0,18)),((0,9),(10,9)),((10,0),(10,18)),((0,0),(3,0)),((7,0),(10,0)),((0,18),(3,18)),((7,18),(10,18))],
-        "O": [((0,2),(0,16)),((10,2),(10,16)),((0,2),(3,0)),((3,0),(7,0)),((7,0),(10,2)),((0,16),(3,18)),((3,18),(7,18)),((7,18),(10,16))],
-        "R": [((0,18),(0,0)),((0,0),(8,0)),((8,0),(10,3)),((10,3),(10,7)),((10,7),(8,9)),((0,9),(8,9)),((5,9),(10,18)),((0,0),(3,0)),((7,0),(10,0)),((0,18),(3,18))],
-        "A": [((0,18),(3,0)),((3,0),(7,0)),((7,0),(10,18)),((1,12),(9,12)),((0,18),(3,18)),((7,18),(10,18))],
-        "T": [((0,0),(10,0)),((5,0),(5,18)),((0,0),(0,3)),((10,0),(10,3)),((2,18),(8,18))],
-        "I": [((1,0),(9,0)),((5,0),(5,18)),((1,18),(9,18)),((1,0),(1,3)),((9,0),(9,3)),((1,15),(1,18)),((9,15),(9,18))],
+        "H": ["1000001","1000001","1000001","1111111","1000001","1000001","1000001"],
+        "O": ["0111110","1100011","1000001","1000001","1000001","1100011","0111110"],
+        "R": ["1111110","1000011","1000011","1111110","1011000","1001100","1000110"],
+        "A": ["0011100","0110110","1100011","1100011","1111111","1100011","1100011"],
+        "T": ["1111111","0011100","0011100","0011100","0011100","0011100","0011100"],
+        "I": ["1111111","0011100","0011100","0011100","0011100","0011100","1111111"],
     }
-    advance = 17
-    x0 = (240 - (len("HORATIO") * advance - 4)) // 2
+    scale, advance = 2, 9
+    word_w = len("HORATIO") * advance * scale - 2
+    ox, oy = (W - word_w) // 2, 145
     for n, ch in enumerate("HORATIO"):
-        ox = x0 + n * advance
-        for (x1, y1), (x2, y2) in glyphs[ch]:
-            d.line((ox+x1,155+y1,ox+x2,155+y2), fill=gold, width=2)
-        d.line((ox+2,156,ox+2,171), fill=pal[11], width=1)
-    d.line((40,174,200,174), fill=edge, width=1)
+        gx = ox + n * advance * scale
+        for yy, row in enumerate(glyphs[ch]):
+            for xx, bit in enumerate(row):
+                if bit == "1":
+                    x, y = gx + xx*scale, oy + yy*scale
+                    d.rectangle((x,y,x+scale-1,y+scale-1), fill=pal[11])
+                    if y+scale < H:
+                        d.point((x,y+scale), fill=pal[7])
+        # Short serif feet and top caps add a more classical title character.
+        d.line((gx-1,oy,gx+13,oy), fill=pal[7], width=1)
+        d.line((gx-1,oy+14,gx+13,oy+14), fill=pal[7], width=1)
+    # Fine underline and a tiny anchor separator.
+    d.line((29,163,91,163), fill=pal[7], width=1)
+    d.line((149,163,211,163), fill=pal[7], width=1)
+    d.line((120,164,120,171), fill=pal[11], width=1)
+    d.line((116,167,124,167), fill=pal[11], width=1)
+    d.arc((116,166,124,174), 0, 180, fill=pal[11], width=1)
+
+    # Tiny cyan FM-1 signature at the bottom edge.
+    for x in range(98,143,4):
+        d.point((x,181), fill=pal[14])
+    d.line((100,185,140,185), fill=pal[5], width=1)
     return im, pal
 
 def splash_header(path):
