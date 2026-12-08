@@ -1494,86 +1494,15 @@ static void vis_horatio_warp(int32_t bass, int32_t mids, int32_t treble, uint32_
     }
 }
 
-/* HORATIO: bass moves water, treble ripples sails, mids rock the hull. */
+/* HORATIO: deform the original ship artwork with the three audio bands. */
 static void vis_horatio(void)
 {
-    static const uint16_t hue[4] = {
-        RGB(34,224,255), RGB(255,86,202), RGB(255,188,72), RGB(255,255,255)
-    };
-    uint32_t i, screen_y = (uint32_t)(-cv_oy);
-    int32_t volume = vs.lvl[4];
-    int32_t b = vis_band_energy(0u,7u), m = vis_band_energy(7u,23u);
-    int32_t t = vis_band_energy(23u,32u), v, a, x, y, px, py;
-    uint16_t c;
-    /* Gate the smoothed FFT with this frame's actual level: digital silence
-       means zero displacement immediately, while louder audio scales motion. */
-    b = b * volume / 1000;
-    m = m * volume / 1000;
-    t = t * volume / 1000;
-    v = b > m ? b : m;
-    if (t > v) v = t;
-    v = clamp(v, 0, 1000);
+    uint32_t screen_y = (uint32_t)(-cv_oy);
+    int32_t volume = clamp(vs.lvl[4], 0, 1000);
+    int32_t b = vis_band_energy(0u,7u) * volume / 1000;
+    int32_t m = vis_band_energy(7u,23u) * volume / 1000;
+    int32_t t = vis_band_energy(23u,32u) * volume / 1000;
     vis_horatio_warp(b, m, t, screen_y);
-
-    /* Bass-driven travelling wave contours and moving water glints. */
-    a=b*4/1000;
-    if(a){
-        c=mix565(RGB(5,18,45),hue[0],clamp(b/3,0,150));
-        for(i=0;i<3u;i++){
-            int32_t base=158+(int32_t)i*3;
-            px=0; py=base+(isin(vs.wph+i*173u)*a>>15);
-            for(x=12;x<=240;x+=12){
-                y=base+(isin(vs.wph+i*173u+(uint32_t)x*5u)*a>>15);
-                if((x/12u+i)%4u)cv_line(px,py,x,y,c);
-                px=x; py=y;
-            }
-        }
-        for(i=0;i<4u;i++){
-            x=(int32_t)((vs.wph*(i+1u)/6u+i*53u)%224u);
-            y=153+(int32_t)i*2+(isin(vs.wph*2u+i*211u)*a>>16);
-            cv_line(x,y,x+8+a, y,mix565(c,C_WHITE,clamp(b/8,0,90)));
-        }
-    }
-
-    /* Treble ripples the cloth along six independent sail seams. */
-    a=t*3/1000;
-    if(a){
-        static const uint8_t row[6]={62,83,104,72,96,116};
-        static const uint8_t left[6]={78,78,78,158,158,158};
-        static const uint8_t right[6]={98,106,109,183,191,198};
-        c=mix565(RGB(68,25,111),hue[1],clamp(t/4,0,130));
-        for(i=0;i<6u;i++){
-            px=left[i]; py=row[i]+10+(isin(vs.wph*2u+i*137u+(uint32_t)px*9u)*a>>15);
-            for(x=px+6;x<=right[i];x+=6){
-                y=row[i]+10+(isin(vs.wph*2u+i*137u+(uint32_t)x*9u)*a>>15);
-                cv_line(px,py,x,y,c); px=x; py=y;
-            }
-        }
-    }
-
-    /* Midrange rocks the hull and shifts the deck highlights. */
-    a=m*3/1000;
-    if(a){
-        int32_t r=isin(vs.wph+93u)*a>>15, q=isin(vs.wph+349u)*a>>15;
-        c=mix565(RGB(52,18,70),hue[2],clamp(m/4,0,125));
-        cv_line(43,126+r,72,137+r,c);
-        cv_line(72,137+r,111,145+q,c);
-        cv_line(111,145+q,164,137+r,c);
-        cv_line(61,111+r,160,109+q,mix565(c,C_WHITE,clamp(m/10,0,65)));
-    }
-
-    /* Note glints fade completely with the audio level. */
-    for(i=0;i<VIS_FIREWORKS;i++){
-        const vis_firework_t *f=&vis_fw_groups[i];
-        if(v && f->live && f->envelope>80u){
-            int32_t d=(int32_t)((vs.wph+f->age*23u)&31u)-16;
-            c=mix565(RGB(8,16,40),hue[((uint32_t)f->spectral/64u+f->model)&3u],
-                clamp(vis_note_strength(f)*v/1000,0,230));
-            x=clamp((int32_t)f->x+d*f->modulation/256,2,237);
-            y=clamp((int32_t)f->y+d*f->modulation/320,2,237);
-            cv_pset(x,y,c);
-        }
-    }
 }
 /* the visualiser, every other frame: the update, then both bands */
 static void vis_draw(void)
