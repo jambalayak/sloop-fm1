@@ -1447,11 +1447,11 @@ static void vis_horatio_warp(int32_t bass, int32_t mids, int32_t treble, uint32_
         uint32_t gy = screen_y + y;
         int32_t shift = 0, amp;
         if (gy >= 42u && gy <= 124u) {
-            amp = treble * 4 / 1000;
+            amp = treble * 14 / 1000;
             shift += (isin(vs.wph * 2u + gy * 19u) * amp) >> 15;
         }
         if (gy >= 116u && gy <= 158u) {
-            amp = mids * 3 / 1000;
+            amp = mids * 9 / 1000;
             shift += ((isin(vs.wph + 81u) * amp) >> 15) * ((int32_t)gy - 137) / 21;
         }
         if (shift) {
@@ -1472,13 +1472,13 @@ static void vis_horatio_warp(int32_t bass, int32_t mids, int32_t treble, uint32_
         for (y = 0; y < cv_h; ++y) {
             uint32_t gy = screen_y + y;
             if (gy >= 116u && gy <= 157u) {
-                int32_t amp = mids * 2 / 1000;
+                int32_t amp = mids * 7 / 1000;
                 lo = 116u > screen_y ? (int32_t)(116u - screen_y) : 0;
                 hi = (int32_t)(157u - screen_y);
                 shift = ((isin(vs.wph + 211u + x * 3u) * amp) >> 15)
                       + ((isin(vs.wph + 467u) * amp * ((int32_t)x - 120)) >> 22);
             } else if (gy >= 150u && gy <= 205u) {
-                int32_t amp = bass * 5 / 1000;
+                int32_t amp = bass * 16 / 1000;
                 lo = 150u > screen_y ? (int32_t)(150u - screen_y) : 0;
                 hi = (int32_t)(205u - screen_y);
                 shift = (isin(vs.wph * 2u + x * 13u) * amp) >> 15;
@@ -1498,10 +1498,11 @@ static void vis_horatio_warp(int32_t bass, int32_t mids, int32_t treble, uint32_
 static void vis_horatio(void)
 {
     uint32_t screen_y = (uint32_t)(-cv_oy);
-    int32_t volume = clamp(vs.lvl[4], 0, 1000);
-    int32_t b = vis_band_energy(0u,7u) * volume / 1000;
-    int32_t m = vis_band_energy(7u,23u) * volume / 1000;
-    int32_t t = vis_band_energy(23u,32u) * volume / 1000;
+    /* The FFT bands already fall to zero with the input. Do not gate them a
+       second time with the master peak meter: that made quiet signals vanish. */
+    int32_t b = vis_band_energy(0u,7u);
+    int32_t m = vis_band_energy(7u,23u);
+    int32_t t = vis_band_energy(23u,32u);
     vis_horatio_warp(b, m, t, screen_y);
 }
 /* the visualiser, every other frame: the update, then both bands */
