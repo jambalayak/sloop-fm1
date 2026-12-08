@@ -310,7 +310,7 @@ static void vis_update(void)
         }
         break;
     }
-    case 5: {                                       /* retained legacy Lissajous path (not selectable) */
+    case 13: {                                      /* retained legacy Lissajous path (not selectable) */
         int32_t m = 1;
         uint8_t (*p)[2];
         for (i = 0; i < VIS_FFT; i += 2u) {
