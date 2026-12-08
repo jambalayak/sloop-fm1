@@ -365,10 +365,17 @@ def check(img, syms, dis, rt):
         for v in re.findall(r"= (-?\d+) <|call -?\d+ <[^:>]*: ([0-9a-f]+) >", mm.group(3)):
             val = (int(v[0]) & 0xFFFFFFFF) if v[0] else int(v[1], 16) & 0xFFFFFFFF
             if 0xFFC00000 <= val < 0xFFD00000:
-                label = next((dis_lines[k].strip() for k in range(i, -1, -1)
-                              if re.match(r"^[0-9a-f]+ <.*>:$", dis_lines[k])), "<unknown function>")
+                insn_addr = int(mm.group(1), 16)
+                symbols = []
+                for symbol_line in syms.splitlines():
+                    sm = re.match(r"^([0-9a-f]+)\\s+\\S+\\s+(\\.text\\S*)\\s+([0-9a-f]+)\\s+(.+)$", symbol_line)
+                    if sm:
+                        addr = int(sm.group(1), 16)
+                        if addr <= insn_addr:
+                            symbols.append((addr, sm.group(4).strip()))
+                owner = max(symbols, default=(0, "<unknown symbol>"))
                 context = " | ".join(x.strip() for x in dis_lines[max(0, i - 3):i + 4])
-                errors.append(f"reference to ROM address {val:#010x} in {label}: {context}")
+                errors.append(f"reference to ROM address {val:#010x} at {insn_addr:#x}, nearest .text symbol {owner[1]} ({owner[0]:#x}): {context}")
     if len(img) > APP_SLOT:
         errors.append(f"image {len(img)} B exceeds the app slot")
 
