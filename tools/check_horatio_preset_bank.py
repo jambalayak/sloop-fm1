@@ -209,7 +209,7 @@ if not lfo_profiles:
 models = {int(row[1]) for row in presets}
 expected = set(range(20))
 if models != expected:
-    raise SystemExit(f"Factory preset bank does not cover all 23 models: missing {sorted(expected - models)}")
+    raise SystemExit(f"Factory preset bank does not cover all 20 models: missing {sorted(expected - models)}")
 
 for (name, model_text, *_env), (kind, bank_name) in zip(presets, bank):
     model = int(model_text)
