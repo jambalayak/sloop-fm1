@@ -1510,7 +1510,7 @@ static void vis_horatio(void)
         {22,20},{55,34},{91,14},{145,24},{183,12},{218,37},{37,76},{204,83}
     };
     static const uint16_t hue[4] = {
-        RGB(34,224,255), RGB(255,86,202), RGB(255,188,72), C_WHITE
+        RGB(34,224,255), RGB(255,86,202), RGB(255,188,72), RGB(255,255,255)
     };
     uint32_t i;
     int32_t bass = vis_band_energy(0u, 7u);
