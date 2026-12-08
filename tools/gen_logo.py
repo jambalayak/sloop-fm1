@@ -301,23 +301,25 @@ def synthwave_splash():
     # native 240x188 resolution. Restrained dusk colours and layered
     # pixel shading give the frigate convincing volume without gradients.
     W, H = 240, 188
+    # The original HORATIO reference: saturated, fully filled synthwave
+    # artwork, not a monochrome ship drawing with neon contour lines.
     pal = [
-        (8, 13, 31),       # 0 deep blue-black
-        (19, 28, 51),      # 1 night blue
-        (39, 48, 72),      # 2 distant cloud shadow
-        (67, 68, 83),      # 3 slate
-        (104, 83, 86),     # 4 muted mauve
-        (151, 100, 91),    # 5 dusky rose
-        (193, 126, 91),    # 6 copper light
-        (224, 160, 112),   # 7 warm horizon
-        (244, 195, 143),   # 8 pale sunset
-        (250, 220, 178),   # 9 sail light
-        (204, 194, 166),   # 10 aged canvas
-        (132, 113, 88),    # 11 warm timber
-        (77, 61, 54),      # 12 hull shadow
-        (32, 58, 78),      # 13 deep sea
-        (55, 101, 119),    # 14 sea light
-        (170, 190, 184),   # 15 foam / brightest glint
+        (4, 2, 24),        # 0 near-black indigo
+        (12, 5, 43),       # 1 deep violet sky
+        (28, 9, 75),       # 2 indigo / distant cloud shadow
+        (55, 13, 111),     # 3 violet
+        (101, 16, 145),    # 4 purple
+        (158, 18, 165),    # 5 electric violet
+        (215, 24, 164),    # 6 hot magenta
+        (250, 48, 151),    # 7 sunset pink
+        (255, 111, 91),    # 8 glowing orange
+        (255, 190, 104),   # 9 golden sunset
+        (255, 226, 190),   # 10 warm ivory
+        (37, 13, 70),      # 11 deep purple ship shading
+        (9, 8, 37),        # 12 navy hull shadow
+        (8, 20, 73),       # 13 deep blue ocean
+        (0, 169, 225),     # 14 cyan wave light
+        (112, 239, 255),   # 15 bright cyan foam
     ]
     im = Image.new("RGB", (W, H), pal[0])
     d = ImageDraw.Draw(im)
@@ -339,8 +341,9 @@ def synthwave_splash():
         d.polygon(poly, fill=col)
     d.line((0,106,239,106), fill=pal[8], width=2)
     # Soft opening in the clouds and a low sun, partially veiled by haze.
-    d.ellipse((83,62,157,136), fill=pal[7])
-    d.ellipse((88,67,152,131), fill=pal[8])
+    d.ellipse((83,62,157,136), fill=pal[8])
+    d.ellipse((88,67,152,131), fill=pal[9])
+    # Horizontal synthwave cuts turn the lower sun into vivid pink bands.
     d.rectangle((87,108,153,132), fill=pal[7])
     d.rectangle((91,119,149,132), fill=pal[6])
     # Sunlight streaks through gaps in the clouds.
@@ -390,16 +393,16 @@ def synthwave_splash():
     # Canvas sails: broad square sails with curved bellies, shaded leeward
     # edges, seams and reef bands. Each panel is a separate piece of cloth.
     sails = [
-        ([(116,24),(123,26),(132,31),(138,39),(139,47),(126,45),(116,41)], pal[9]),
-        ([(79,47),(88,48),(101,52),(112,58),(116,66),(101,64),(88,60),(79,55)], pal[10]),
-        ([(117,43),(129,46),(141,52),(151,60),(154,69),(140,68),(128,63),(117,56)], pal[9]),
-        ([(78,66),(90,68),(103,73),(114,81),(117,90),(102,87),(89,82),(78,75)], pal[10]),
-        ([(117,67),(132,71),(146,78),(158,87),(163,97),(147,95),(132,89),(118,81)], pal[9]),
-        ([(77,89),(91,92),(105,98),(114,106),(116,114),(101,111),(87,105),(77,98)], pal[10]),
-        ([(116,91),(132,96),(149,103),(166,111),(176,119),(157,117),(138,112),(117,105)], pal[9]),
+        ([(116,24),(123,26),(132,31),(138,39),(139,47),(126,45),(116,41)], pal[3]),
+        ([(79,47),(88,48),(101,52),(112,58),(116,66),(101,64),(88,60),(79,55)], pal[4]),
+        ([(117,43),(129,46),(141,52),(151,60),(154,69),(140,68),(128,63),(117,56)], pal[3]),
+        ([(78,66),(90,68),(103,73),(114,81),(117,90),(102,87),(89,82),(78,75)], pal[4]),
+        ([(117,67),(132,71),(146,78),(158,87),(163,97),(147,95),(132,89),(118,81)], pal[3]),
+        ([(77,89),(91,92),(105,98),(114,106),(116,114),(101,111),(87,105),(77,98)], pal[4]),
+        ([(116,91),(132,96),(149,103),(166,111),(176,119),(157,117),(138,112),(117,105)], pal[3]),
     ]
     for poly,col in sails:
-        d.polygon(poly, fill=col, outline=pal[11])
+        d.polygon(poly, fill=col, outline=pal[6])
     # Cloth shadow at the leeches and warm folds toward the sunset.
     for coords in [
         [(137,39),(133,44),(126,45)],[(112,58),(108,64),(101,64)],
@@ -407,13 +410,13 @@ def synthwave_splash():
         [(159,87),(155,94),(147,95)],[(114,106),(110,112),(101,111)],
         [(174,119),(165,118),(157,117)]
     ]:
-        d.line(coords, fill=pal[11], width=2)
+        d.line(coords, fill=pal[5], width=2)
     # Panel seams and reefing lines.
     for coords in [(121,28,124,43),(130,49,138,65),(137,73,149,91),
                   (86,51,91,61),(86,70,96,84),(85,94,99,108),
                   (80,57,113,66),(119,59,151,72),(80,78,114,91),
                   (119,84,160,101),(80,101,113,114)]:
-        d.line(coords, fill=pal[6], width=1)
+        d.line(coords, fill=pal[7], width=1)
     for coords in [(80,58,114,67),(118,58,152,72),(79,79,115,92),
                    (118,84,161,101),(78,101,115,115)]:
         d.line(coords, fill=pal[11], width=1)
@@ -480,7 +483,7 @@ def synthwave_splash():
         d.line((x,y,x+w,y), fill=pal[6] if y < 150 else pal[4], width=1)
 
     # Dark lower margin and a restrained title, retaining the boot identity.
-    d.rectangle((0,181,239,187), fill=pal[0])
+    d.rectangle((0,157,239,187), fill=pal[0])
     title = "HORATIO"
     glyphs = {
         "H":("11000011","11000011","11000011","11111111","11000011","11000011","11000011"),
@@ -490,15 +493,21 @@ def synthwave_splash():
         "T":("11111111","11111111","00011000","00011000","00011000","00011000","00011000"),
         "I":("11111111","00111100","00011000","00011000","00011000","00111100","11111111"),
     }
-    scale, advance = 2, 9
+    scale, advance = 3, 9
     width = len(title) * advance * scale - scale
-    ox, oy = (W-width)//2, 173
+    ox, oy = (W-width)//2, 158
     for n,ch in enumerate(title):
         gx = ox+n*advance*scale
         for yy,row in enumerate(glyphs[ch]):
             for xx,bit in enumerate(row):
                 if bit == "1":
-                    d.rectangle((gx+xx*scale,oy+yy*scale,gx+xx*scale+1,oy+yy*scale+1), fill=pal[9])
+                    d.rectangle((gx+xx*scale,oy+yy*scale,gx+xx*scale+1,oy+yy*scale+1), fill=pal[10])
+    # Small anchor and the magenta-to-cyan loading bar from the reference.
+    d.line((120,179,120,184), fill=pal[10], width=1)
+    d.line((116,181,124,181), fill=pal[10], width=1)
+    d.arc((116,179,124,187), 0, 180, fill=pal[10], width=1)
+    d.rounded_rectangle((47,184,193,187), radius=2, outline=pal[14], width=1)
+    d.rectangle((50,185,119,186), fill=pal[6])
     return im, pal
 
 def splash_header(path):
