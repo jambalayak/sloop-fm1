@@ -51,6 +51,40 @@ UI_SMALL static void sloop_logo_draw(uint32_t y0)
 }
 #endif
 
+/* Draw the exact generated HORATIO boot-splash pixels into the current 240x120
+ * canvas band. screen_y is 0 or 120; the splash art itself begins at y=10.
+ * This shares the one generated RLE/palette with the real boot screen, so the
+ * visualiser cannot drift into a redraw or an approximate copy. */
+#if FELUCCA_LOGO_TEXT
+static void splash_visualizer_art(uint32_t screen_y) { (void)screen_y; }
+#else
+static void splash_visualizer_art(uint32_t screen_y)
+{
+    uint32_t first_row = screen_y > 10u ? screen_y - 10u : 0u;
+    uint32_t last_row = screen_y + 120u > 10u ? screen_y + 120u - 10u : 0u;
+    uint32_t lo, hi, pos = 0, i;
+    if (last_row > SLOOP_SPLASH_H) last_row = SLOOP_SPLASH_H;
+    if (first_row > last_row) return;
+    lo = first_row * SLOOP_SPLASH_W;
+    hi = last_row * SLOOP_SPLASH_W;
+    for (i = 0; i < sizeof SLOOP_SPLASH_RLE && pos < hi; ++i) {
+        uint32_t run = (SLOOP_SPLASH_RLE[i] >> 4) + 1u;
+        uint32_t colour = SLOOP_SPLASH_RLE[i] & 15u;
+        uint32_t end = pos + run, p;
+        if (colour && end > lo) {
+            uint32_t begin = pos < lo ? lo : pos;
+            if (end > hi) end = hi;
+            for (p = begin; p < end; ++p) {
+                uint32_t y = p / SLOOP_SPLASH_W + 10u - screen_y;
+                uint32_t x = (240u - SLOOP_SPLASH_W) / 2u + p % SLOOP_SPLASH_W;
+                cv_px[y * 240u + x] = swap16(SLOOP_SPLASH_PAL[colour]);
+            }
+        }
+        pos += run;
+    }
+}
+#endif
+
 /* the boot screen: the logo, the version, where it comes from */
 UI_SMALL static void sloop_splash(void)
 {
