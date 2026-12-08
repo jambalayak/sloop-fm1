@@ -1433,7 +1433,9 @@ static void vis_fireworks(void)
     cv_rect(0, 238, 240, 2, RGB(5, 10, 23));
 }
 
-/* HORATIO: frequency- and note-reactive light over the exact boot artwork. */
+/* HORATIO: frequency-separated motion over the exact boot artwork.
+ * Each layer is driven by its own FFT band; the shared level envelope makes
+ * every movement settle completely when the input falls silent. */
 static void vis_horatio(void)
 {
     static const uint16_t hue[4] = {
@@ -1443,44 +1445,99 @@ static void vis_horatio(void)
     int32_t bass = vis_band_energy(0u, 7u);
     int32_t mids = vis_band_energy(7u, 23u);
     int32_t treble = vis_band_energy(23u, 32u);
-    int32_t x, y, level;
+    int32_t volume = bass > mids ? bass : mids;
+    int32_t x, y, level, amp, prev_x, prev_y;
+    uint16_t water, sail, boat;
 
-    /* Midrange sweeps a soft beam over the original ship and sails. */
-    if (mids > 90) {
-        x = 20 + (int32_t)((vs.wph >> 3) % 200u);
-        cv_line(x, 24, x, 139, mix565(RGB(10,18,42), hue[1], clamp(mids / 5, 0, 150)));
+    if (treble > volume) volume = treble;
+    volume = clamp(volume, 0, 1000);
+
+    /* Bass: travelling swells and broken cyan reflections in the foreground.
+       The amplitude is exactly zero at silence and rises with bass energy. */
+    amp = bass * 4 / 1000;
+    water = mix565(RGB(5,18,45), hue[0], clamp(bass / 3, 0, 150));
+    if (amp > 0) {
+        for (i = 0; i < 3u; ++i) {
+            int32_t base = 158 + (int32_t)i * 3;
+            prev_x = 0;
+            prev_y = base + (isin(vs.wph + i * 173u) * amp >> 15);
+            for (x = 8; x <= 240; x += 8) {
+                y = base + (isin(vs.wph + i * 173u + (uint32_t)x * 5u) * amp >> 15);
+                if (((x / 8u + i * 3u) % 5u) != 0u)
+                    cv_line(prev_x, prev_y, x, y, water);
+                prev_x = x;
+                prev_y = y;
+            }
+        }
+        /* Smaller glints travel at a different speed from the swell. */
+        for (i = 0; i < 5u; ++i) {
+            x = (int32_t)((vs.wph * (i + 1u) / 7u + i * 43u) % 224u);
+            y = 151 + (int32_t)i * 2 + (isin(vs.wph * 2u + i * 211u) * amp >> 16);
+            cv_line(x, y, x + 7 + amp, y, mix565(water, C_WHITE, clamp(bass / 8, 0, 90)));
+        }
     }
 
-    /* Bass moves short reflections across the water. */
-    level = clamp(bass / 4 + vs.lvl[0] / 8, 0, 190);
-    for (i = 0; i < 4u; ++i) {
-        x = 25 + (int32_t)i * 52 + (int32_t)((vs.wph >> 5) % 19u);
-        y = 155 + (int32_t)i * 7 + (int32_t)((vs.wph >> (i + 3u)) & 3u);
-        cv_line(x, y, x + 12 + bass / 90, y, mix565(RGB(4,16,42), hue[0], level));
+    /* Treble: the cloth ripples independently on the three masts. These
+       curved seams sit inside the original filled sails rather than replacing
+       or redrawing the artwork. */
+    amp = treble * 3 / 1000;
+    sail = mix565(RGB(68,25,111), hue[1], clamp(treble / 4, 0, 130));
+    if (amp > 0) {
+        static const uint8_t sail_rows[6] = {62, 83, 104, 72, 96, 116};
+        static const uint8_t sail_left[6] = {78, 78, 78, 118, 118, 118};
+        static const uint8_t sail_right[6] = {98, 106, 109, 157, 168, 176};
+        for (i = 0; i < 6u; ++i) {
+            int32_t left = sail_left[i], right = sail_right[i];
+            /* The three forward-most panels have their own shorter flutter. */
+            if (i >= 3u) {
+                left = i == 3u ? 158 : 158;
+                right = i == 3u ? 183 : (i == 4u ? 191 : 198);
+            }
+            prev_x = left;
+            prev_y = (int32_t)sail_rows[i] + 10 +
+                (isin(vs.wph * 2u + i * 137u + (uint32_t)left * 9u) * amp >> 15);
+            for (x = left + 5; x <= right; x += 5) {
+                y = (int32_t)sail_rows[i] + 10 +
+                    (isin(vs.wph * 2u + i * 137u + (uint32_t)x * 9u) * amp >> 15);
+                cv_line(prev_x, prev_y, x, y, sail);
+                prev_x = x;
+                prev_y = y;
+            }
+        }
     }
 
-    /* Treble wakes small stars in the original sky. */
-    if (treble > 70)
-        for (i = 0; i < 6u; ++i)
-            if (((vs.wph / 4u + i * 17u) & 31u) < (uint32_t)clamp(treble / 70, 1, 8))
-                cv_pset(22 + (int32_t)i * 38, 18 + (int32_t)((i * 29u) % 65u),
-                        mix565(RGB(24,36,68), C_WHITE, clamp(treble / 2, 0, 230)));
+    /* Midrange: the ship rolls around its centre of mass. A moving keel
+       highlight and offset deck line make the hull's rocking visible while
+       keeping the original ship pixels and silhouette intact. */
+    amp = mids * 3 / 1000;
+    boat = mix565(RGB(52,18,70), hue[2], clamp(mids / 4, 0, 125));
+    if (amp > 0) {
+        int32_t roll = isin(vs.wph + 93u) * amp >> 15;
+        int32_t bow = isin(vs.wph + 93u + 256u) * amp >> 15;
+        cv_line(43, 126 + roll, 72, 137 + roll, boat);
+        cv_line(72, 137 + roll, 111, 145 + bow, boat);
+        cv_line(111, 145 + bow, 139, 144 + bow, boat);
+        cv_line(139, 144 + bow, 164, 137 + roll, boat);
+        cv_line(61, 111 + roll, 110, 113 + roll, mix565(boat, C_WHITE, clamp(mids / 10, 0, 65)));
+        cv_line(110, 113 + roll, 160, 109 + bow, mix565(boat, C_WHITE, clamp(mids / 10, 0, 65)));
+    }
 
-    /* Trigger envelope, pitch, LFO and Plaits timbre colour each note glint. */
+    /* Sound-reactive note glints retain the existing pitch/envelope/LFO/timbre
+       response, but do not animate the scene when no audio is present. */
+    level = volume;
     for (i = 0; i < VIS_FIREWORKS; ++i) {
         const vis_firework_t *f = &vis_fw_groups[i];
-        if (f->live && f->envelope > 80u) {
+        if (level > 0 && f->live && f->envelope > 80u) {
             int32_t drift = (int32_t)((vs.wph + f->age * 23u) & 31u) - 16;
             uint16_t c = mix565(RGB(8,16,40),
                 hue[((uint32_t)f->spectral / 64u + f->model) & 3u],
-                clamp(vis_note_strength(f), 0, 230));
+                clamp(vis_note_strength(f) * level / 1000, 0, 230));
             x = clamp((int32_t)f->x + drift * f->modulation / 256, 2, 237);
             y = clamp((int32_t)f->y + drift * f->modulation / 320, 2, 237);
             cv_pset(x, y, c);
         }
     }
 }
-
 /* the visualiser, every other frame: the update, then both bands */
 static void vis_draw(void)
 {
