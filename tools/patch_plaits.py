@@ -55,7 +55,6 @@ required_h = [
     '#include "plaits/dsp/engine2/string_machine_engine.h"',
     '#include "plaits/dsp/engine2/virtual_analog_vcf_engine.h"',
     '#include "plaits/dsp/engine2/wave_terrain_engine.h"',
-    "const int kMaxEngines = 21;",
 ]
 required_cc = [
     "engines_.RegisterInstance(&virtual_analog_vcf_engine_",
@@ -65,7 +64,9 @@ required_cc = [
     "engines_.RegisterInstance(&chiptune_engine_",
 ]
 if any(token not in vh for token in required_h) or any(token not in vc for token in required_cc):
-    raise SystemExit("Pinned Plaits source does not contain the complete 24-model 1.2 engine set")
+    raise SystemExit("Pinned Plaits source does not contain the required non-FM Plaits models")
+if "const int kMaxEngines = 24;" not in vh and "const int kMaxEngines = 21;" not in vh:
+    raise SystemExit("Pinned Plaits source has an unexpected model registry size")
 # Remove the three six-operator FM model slots from the pinned upstream registry.
 # They share one DSP object; removing all three registrations allows the linker
 # to discard the six-op engine and its DX7 patch banks entirely.
