@@ -1433,18 +1433,87 @@ static void vis_fireworks(void)
     cv_rect(0, 238, 240, 2, RGB(5, 10, 23));
 }
 
+/* Warp the original splash pixels, not just highlights drawn over a still image.
+ * Each row is sheared for sail cloth and hull roll; each column is displaced
+ * vertically for the hull's pitch and the travelling water surface. */
+static void vis_horatio_warp(int32_t bass, int32_t mids, int32_t treble, uint32_t screen_y)
+{
+    uint16_t row[240], col[120], bg = swap16(C_BLACK);
+    uint32_t x, y;
+    if (cv_w != 240u || cv_h != 120u) return;
+
+    /* Treble bends the sail scanlines; midrange rolls the complete boat. */
+    for (y = 0; y < cv_h; ++y) {
+        uint32_t gy = screen_y + y;
+        int32_t shift = 0, amp;
+        if (gy >= 42u && gy <= 124u) {
+            amp = treble * 4 / 1000;
+            shift += (isin(vs.wph * 2u + gy * 19u) * amp) >> 15;
+        }
+        if (gy >= 116u && gy <= 158u) {
+            amp = mids * 3 / 1000;
+            shift += ((isin(vs.wph + 81u) * amp) >> 15) * ((int32_t)gy - 137) / 21;
+        }
+        if (shift) {
+            int32_t sx;
+            for (x = 0; x < cv_w; ++x) row[x] = cv_px[y * cv_w + x];
+            for (x = 0; x < cv_w; ++x) {
+                sx = (int32_t)x - shift;
+                cv_px[y * cv_w + x] = sx >= 0 && sx < (int32_t)cv_w ? row[sx] : bg;
+            }
+        }
+    }
+
+    /* Midrange pitches the hull as one object. Bass independently lifts and
+       lowers each part of the waterline, producing a travelling wave. */
+    for (x = 0; x < cv_w; ++x) {
+        int32_t lo = 0, hi = 0, shift = 0;
+        for (y = 0; y < cv_h; ++y) col[y] = cv_px[y * cv_w + x];
+        for (y = 0; y < cv_h; ++y) {
+            uint32_t gy = screen_y + y;
+            if (gy >= 116u && gy <= 157u) {
+                int32_t amp = mids * 2 / 1000;
+                lo = 116u > screen_y ? (int32_t)(116u - screen_y) : 0;
+                hi = (int32_t)(157u - screen_y);
+                shift = ((isin(vs.wph + 211u + x * 3u) * amp) >> 15)
+                      + ((isin(vs.wph + 467u) * amp * ((int32_t)x - 120)) >> 22);
+            } else if (gy >= 150u && gy <= 205u) {
+                int32_t amp = bass * 5 / 1000;
+                lo = 150u > screen_y ? (int32_t)(150u - screen_y) : 0;
+                hi = (int32_t)(205u - screen_y);
+                shift = (isin(vs.wph * 2u + x * 13u) * amp) >> 15;
+            } else {
+                continue;
+            }
+            if (hi >= (int32_t)cv_h) hi = (int32_t)cv_h - 1;
+            {
+                int32_t sy = clamp((int32_t)y - shift, lo, hi);
+                cv_px[y * cv_w + x] = col[sy];
+            }
+        }
+    }
+}
+
 /* HORATIO: bass moves water, treble ripples sails, mids rock the hull. */
 static void vis_horatio(void)
 {
     static const uint16_t hue[4] = {
         RGB(34,224,255), RGB(255,86,202), RGB(255,188,72), RGB(255,255,255)
     };
-    uint32_t i;
-    int32_t b=vis_band_energy(0u,7u), m=vis_band_energy(7u,23u);
-    int32_t t=vis_band_energy(23u,32u), v=b>m?b:m, a, x, y, px, py;
+    uint32_t i, screen_y = (uint32_t)(-cv_oy);
+    int32_t volume = vs.lvl[4];
+    int32_t b = vis_band_energy(0u,7u), m = vis_band_energy(7u,23u);
+    int32_t t = vis_band_energy(23u,32u), v, a, x, y, px, py;
     uint16_t c;
-    if(t>v)v=t;
-    v=clamp(v,0,1000);
+    /* Gate the smoothed FFT with this frame's actual level: digital silence
+       means zero displacement immediately, while louder audio scales motion. */
+    b = b * volume / 1000;
+    m = m * volume / 1000;
+    t = t * volume / 1000;
+    v = b > m ? b : m;
+    if (t > v) v = t;
+    v = clamp(v, 0, 1000);
+    vis_horatio_warp(b, m, t, screen_y);
 
     /* Bass-driven travelling wave contours and moving water glints. */
     a=b*4/1000;
