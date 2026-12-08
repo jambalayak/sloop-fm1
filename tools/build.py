@@ -357,14 +357,18 @@ def check(img, syms, dis, rt):
     mc1 = [re.search(r"^([0-9a-f]+) .*\s" + n + r"$", syms, re.M) for n in ("_c1_start", "_c1_end")]
     if all(mc1):
         notes.append(f".c1_text: {int(mc1[1].group(1), 16) - int(mc1[0].group(1), 16)} B, the second core's loop in RAM")
-    for ln in dis.splitlines():     # nothing may call or load an address in the chip ROM
+    dis_lines = dis.splitlines()
+    for i, ln in enumerate(dis_lines):     # nothing may call or load an address in the chip ROM
         mm = LINE.match(ln)
         if not mm:
             continue
         for v in re.findall(r"= (-?\d+) <|call -?\d+ <[^:>]*: ([0-9a-f]+) >", mm.group(3)):
             val = (int(v[0]) & 0xFFFFFFFF) if v[0] else int(v[1], 16) & 0xFFFFFFFF
             if 0xFFC00000 <= val < 0xFFD00000:
-                errors.append(f"reference to ROM address {val:#010x}: {ln.strip()}")
+                label = next((dis_lines[k].strip() for k in range(i, -1, -1)
+                              if re.match(r"^[0-9a-f]+ <.*>:$", dis_lines[k])), "<unknown function>")
+                context = " | ".join(x.strip() for x in dis_lines[max(0, i - 3):i + 4])
+                errors.append(f"reference to ROM address {val:#010x} in {label}: {context}")
     if len(img) > APP_SLOT:
         errors.append(f"image {len(img)} B exceeds the app slot")
 
