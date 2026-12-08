@@ -1433,73 +1433,90 @@ static void vis_fireworks(void)
     cv_rect(0, 238, 240, 2, RGB(5, 10, 23));
 }
 
-/* Warp the original splash pixels, not just highlights drawn over a still image.
- * Each row is sheared for sail cloth and hull roll; each column is displaced
- * vertically for the hull's pitch and the travelling water surface. */
+/* HORATIO motion is split into three independent physical behaviours:
+ * treble ripples the sail rows, mids roll the complete ship with a paired
+ * affine shear (one seesaw angle, not per-column wobble), and bass moves
+ * only the waterline. The two midrange shears share exactly the same phase,
+ * so the hull cannot flex independently from its masts and sails. */
 static void vis_horatio_warp(int32_t bass, int32_t mids, int32_t treble, uint32_t screen_y)
 {
     uint16_t row[240], col[120], bg = swap16(C_BLACK);
     uint32_t x, y;
+    int32_t roll, boat_amp, sail_amp, water_amp;
     if (cv_w != 240u || cv_h != 120u) return;
 
-    /* Treble bends the sail scanlines; midrange rolls the complete boat. */
+    roll = isin(vs.wph + 81u);
+    boat_amp = mids * 16 / 1000;
+    sail_amp = treble * 42 / 1000;
+    water_amp = bass * 26 / 1000;
+
+    /* First shear: all ship rows rotate together around the waterline pivot.
+       Treble adds a separate travelling ripple to the upper sail/rigging rows. */
     for (y = 0; y < cv_h; ++y) {
         uint32_t gy = screen_y + y;
-        int32_t shift = 0, amp;
-        if (gy >= 42u && gy <= 124u) {
-            amp = treble * 14 / 1000;
-            shift += (isin(vs.wph * 2u + gy * 19u) * amp) >> 15;
+        int32_t shift = 0;
+        if (gy >= 14u && gy <= 136u && sail_amp) {
+            shift += (isin(vs.wph * 3u + gy * 23u) * sail_amp) >> 15;
         }
-        if (gy >= 116u && gy <= 158u) {
-            amp = mids * 9 / 1000;
-            shift += ((isin(vs.wph + 81u) * amp) >> 15) * ((int32_t)gy - 137) / 21;
+        if (gy >= 12u && gy <= 156u && boat_amp) {
+            shift += (roll * boat_amp * ((int32_t)gy - 95)) / (32768 * 60);
         }
         if (shift) {
-            int32_t sx;
             for (x = 0; x < cv_w; ++x) row[x] = cv_px[y * cv_w + x];
-            for (x = 0; x < cv_w; ++x) {
-                sx = (int32_t)x - shift;
-                cv_px[y * cv_w + x] = sx >= 0 && sx < (int32_t)cv_w ? row[sx] : bg;
+            for (x = 24u; x < 232u; ++x) {
+                int32_t sx = (int32_t)x - shift;
+                cv_px[y * cv_w + x] = sx >= 24 && sx < 232 ? row[sx] : bg;
             }
         }
     }
 
-    /* Midrange pitches the hull as one object. Bass independently lifts and
-       lowers each part of the waterline, producing a travelling wave. */
-    for (x = 0; x < cv_w; ++x) {
-        int32_t lo = 0, hi = 0, shift = 0;
-        for (y = 0; y < cv_h; ++y) col[y] = cv_px[y * cv_w + x];
-        for (y = 0; y < cv_h; ++y) {
-            uint32_t gy = screen_y + y;
-            if (gy >= 116u && gy <= 157u) {
-                int32_t amp = mids * 7 / 1000;
-                lo = 116u > screen_y ? (int32_t)(116u - screen_y) : 0;
-                hi = (int32_t)(157u - screen_y);
-                shift = ((isin(vs.wph + 211u + x * 3u) * amp) >> 15)
-                      + ((isin(vs.wph + 467u) * amp * ((int32_t)x - 120)) >> 22);
-            } else if (gy >= 150u && gy <= 205u) {
-                int32_t amp = bass * 16 / 1000;
-                lo = 150u > screen_y ? (int32_t)(150u - screen_y) : 0;
-                hi = (int32_t)(205u - screen_y);
-                shift = (isin(vs.wph * 2u + x * 13u) * amp) >> 15;
-            } else {
-                continue;
+    /* Second shear: the same midrange angle lifts one end and lowers the
+       other. Unlike the old sinusoidal column offsets, this is a straight,
+       coordinated roll of the whole vessel rather than a flexible hull. */
+    if (boat_amp) {
+        for (x = 24u; x < 232u; ++x) {
+            int32_t shift = -(roll * boat_amp * ((int32_t)x - 120)) / (32768 * 110);
+            if (!shift) continue;
+            for (y = 0; y < cv_h; ++y) col[y] = cv_px[y * cv_w + x];
+            for (y = 0; y < cv_h; ++y) {
+                uint32_t gy = screen_y + y;
+                if (gy >= 12u && gy <= 156u) {
+                    int32_t lo = 12u > screen_y ? (int32_t)(12u - screen_y) : 0;
+                    int32_t hi = (int32_t)(156u - screen_y);
+                    int32_t sy;
+                    if (hi >= (int32_t)cv_h) hi = (int32_t)cv_h - 1;
+                    sy = clamp((int32_t)y - shift, lo, hi);
+                    cv_px[y * cv_w + x] = col[sy];
+                }
             }
-            if (hi >= (int32_t)cv_h) hi = (int32_t)cv_h - 1;
-            {
-                int32_t sy = clamp((int32_t)y - shift, lo, hi);
-                cv_px[y * cv_w + x] = col[sy];
+        }
+    }
+
+    /* Bass drives a travelling swell along the waterline below the hull.
+       Keep it out of the ship's main silhouette so the keel stays rigid. */
+    if (water_amp) {
+        for (x = 0; x < cv_w; ++x) {
+            int32_t shift = (isin(vs.wph * 2u + x * 13u) * water_amp) >> 15;
+            if (!shift) continue;
+            for (y = 0; y < cv_h; ++y) col[y] = cv_px[y * cv_w + x];
+            for (y = 0; y < cv_h; ++y) {
+                uint32_t gy = screen_y + y;
+                if (gy >= 151u && gy <= 156u && (x < 28u || x > 226u)) {
+                    int32_t lo = 151u > screen_y ? (int32_t)(151u - screen_y) : 0;
+                    int32_t hi = (int32_t)(156u - screen_y);
+                    int32_t sy;
+                    if (hi >= (int32_t)cv_h) hi = (int32_t)cv_h - 1;
+                    sy = clamp((int32_t)y - shift, lo, hi);
+                    cv_px[y * cv_w + x] = col[sy];
+                }
             }
         }
     }
 }
 
-/* HORATIO: deform the original ship artwork with the three audio bands. */
 static void vis_horatio(void)
 {
     uint32_t screen_y = (uint32_t)(-cv_oy);
-    /* The FFT bands already fall to zero with the input. Do not gate them a
-       second time with the master peak meter: that made quiet signals vanish. */
     int32_t b = vis_band_energy(0u,7u);
     int32_t m = vis_band_energy(7u,23u);
     int32_t t = vis_band_energy(23u,32u);
