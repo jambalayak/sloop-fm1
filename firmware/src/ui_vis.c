@@ -1074,8 +1074,8 @@ static void vis_spiderbite(void)
         int32_t radius = 48 + (int32_t)((vs.spider_phase / 29u) % 25u);
         int32_t sx = 120 + (icos(a) * radius >> 15);
         int32_t sy = 120 + (isin(a) * radius >> 15);
-        int32_t dx = (int32_t)(icos(a + 256u) >> 12);
-        int32_t dy = (int32_t)(isin(a + 256u) >> 12);
+        int32_t dx = icos(a + 256u);
+        int32_t dy = isin(a + 256u);
         int32_t tx = -dy, ty = dx;
         int32_t leg = 7 + (int32_t)(vs.spider_t > 60u ? 2u : vs.spider_t / 30u);
         uint16_t body = mix565(RGB(25, 12, 35), C_WHITE, vs.spider_t * 2);
@@ -1096,10 +1096,11 @@ static void vis_spiderbite(void)
                 cv_line(elbow_x, elbow_y, foot_x, foot_y, body);
             }
         }
-        cv_line(sx - dx / 3, sy - dy / 3, sx + dx / 3, sy + dy / 3, body);
-        vis_ellipse(sx + dx / 3, sy + dy / 3, 4, 3, body);
-        vis_ellipse(sx - dx / 3, sy - dy / 3, 2, 2, eye);
-        cv_pset(sx - dx / 3, sy - dy / 3, C_WHITE);
+        cv_line(sx - (dx * 3 >> 15), sy - (dy * 3 >> 15),
+                sx + (dx * 3 >> 15), sy + (dy * 3 >> 15), body);
+        vis_ellipse(sx + (dx * 3 >> 15), sy + (dy * 3 >> 15), 4, 3, body);
+        vis_ellipse(sx - (dx * 3 >> 15), sy - (dy * 3 >> 15), 2, 2, eye);
+        cv_pset(sx - (dx * 3 >> 15), sy - (dy * 3 >> 15), C_WHITE);
     }
 }
 
