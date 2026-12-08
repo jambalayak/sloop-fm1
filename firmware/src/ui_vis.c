@@ -1433,108 +1433,76 @@ static void vis_fireworks(void)
     cv_rect(0, 238, 240, 2, RGB(5, 10, 23));
 }
 
-/* HORATIO: frequency-separated motion over the exact boot artwork.
- * Each layer is driven by its own FFT band; the shared level envelope makes
- * every movement settle completely when the input falls silent. */
+/* HORATIO: bass moves water, treble ripples sails, mids rock the hull. */
 static void vis_horatio(void)
 {
     static const uint16_t hue[4] = {
         RGB(34,224,255), RGB(255,86,202), RGB(255,188,72), RGB(255,255,255)
     };
     uint32_t i;
-    int32_t bass = vis_band_energy(0u, 7u);
-    int32_t mids = vis_band_energy(7u, 23u);
-    int32_t treble = vis_band_energy(23u, 32u);
-    int32_t volume = bass > mids ? bass : mids;
-    int32_t x, y, level, amp, prev_x, prev_y;
-    uint16_t water, sail, boat;
+    int32_t b=vis_band_energy(0u,7u), m=vis_band_energy(7u,23u);
+    int32_t t=vis_band_energy(23u,32u), v=b>m?b:m, a, x, y, px, py;
+    uint16_t c;
+    if(t>v)v=t;
+    v=clamp(v,0,1000);
 
-    if (treble > volume) volume = treble;
-    volume = clamp(volume, 0, 1000);
-
-    /* Bass: travelling swells and broken cyan reflections in the foreground.
-       The amplitude is exactly zero at silence and rises with bass energy. */
-    amp = bass * 4 / 1000;
-    water = mix565(RGB(5,18,45), hue[0], clamp(bass / 3, 0, 150));
-    if (amp > 0) {
-        for (i = 0; i < 3u; ++i) {
-            int32_t base = 158 + (int32_t)i * 3;
-            prev_x = 0;
-            prev_y = base + (isin(vs.wph + i * 173u) * amp >> 15);
-            for (x = 8; x <= 240; x += 8) {
-                y = base + (isin(vs.wph + i * 173u + (uint32_t)x * 5u) * amp >> 15);
-                if (((x / 8u + i * 3u) % 5u) != 0u)
-                    cv_line(prev_x, prev_y, x, y, water);
-                prev_x = x;
-                prev_y = y;
+    /* Bass-driven travelling wave contours and moving water glints. */
+    a=b*4/1000;
+    if(a){
+        c=mix565(RGB(5,18,45),hue[0],clamp(b/3,0,150));
+        for(i=0;i<3u;i++){
+            int32_t base=158+(int32_t)i*3;
+            px=0; py=base+(isin(vs.wph+i*173u)*a>>15);
+            for(x=12;x<=240;x+=12){
+                y=base+(isin(vs.wph+i*173u+(uint32_t)x*5u)*a>>15);
+                if((x/12u+i)%4u)cv_line(px,py,x,y,c);
+                px=x; py=y;
             }
         }
-        /* Smaller glints travel at a different speed from the swell. */
-        for (i = 0; i < 5u; ++i) {
-            x = (int32_t)((vs.wph * (i + 1u) / 7u + i * 43u) % 224u);
-            y = 151 + (int32_t)i * 2 + (isin(vs.wph * 2u + i * 211u) * amp >> 16);
-            cv_line(x, y, x + 7 + amp, y, mix565(water, C_WHITE, clamp(bass / 8, 0, 90)));
+        for(i=0;i<4u;i++){
+            x=(int32_t)((vs.wph*(i+1u)/6u+i*53u)%224u);
+            y=153+(int32_t)i*2+(isin(vs.wph*2u+i*211u)*a>>16);
+            cv_line(x,y,x+8+a, y,mix565(c,C_WHITE,clamp(b/8,0,90)));
         }
     }
 
-    /* Treble: the cloth ripples independently on the three masts. These
-       curved seams sit inside the original filled sails rather than replacing
-       or redrawing the artwork. */
-    amp = treble * 3 / 1000;
-    sail = mix565(RGB(68,25,111), hue[1], clamp(treble / 4, 0, 130));
-    if (amp > 0) {
-        static const uint8_t sail_rows[6] = {62, 83, 104, 72, 96, 116};
-        static const uint8_t sail_left[6] = {78, 78, 78, 118, 118, 118};
-        static const uint8_t sail_right[6] = {98, 106, 109, 157, 168, 176};
-        for (i = 0; i < 6u; ++i) {
-            int32_t left = sail_left[i], right = sail_right[i];
-            /* The three forward-most panels have their own shorter flutter. */
-            if (i >= 3u) {
-                left = i == 3u ? 158 : 158;
-                right = i == 3u ? 183 : (i == 4u ? 191 : 198);
-            }
-            prev_x = left;
-            prev_y = (int32_t)sail_rows[i] + 10 +
-                (isin(vs.wph * 2u + i * 137u + (uint32_t)left * 9u) * amp >> 15);
-            for (x = left + 5; x <= right; x += 5) {
-                y = (int32_t)sail_rows[i] + 10 +
-                    (isin(vs.wph * 2u + i * 137u + (uint32_t)x * 9u) * amp >> 15);
-                cv_line(prev_x, prev_y, x, y, sail);
-                prev_x = x;
-                prev_y = y;
+    /* Treble ripples the cloth along six independent sail seams. */
+    a=t*3/1000;
+    if(a){
+        static const uint8_t row[6]={62,83,104,72,96,116};
+        static const uint8_t left[6]={78,78,78,158,158,158};
+        static const uint8_t right[6]={98,106,109,183,191,198};
+        c=mix565(RGB(68,25,111),hue[1],clamp(t/4,0,130));
+        for(i=0;i<6u;i++){
+            px=left[i]; py=row[i]+10+(isin(vs.wph*2u+i*137u+(uint32_t)px*9u)*a>>15);
+            for(x=px+6;x<=right[i];x+=6){
+                y=row[i]+10+(isin(vs.wph*2u+i*137u+(uint32_t)x*9u)*a>>15);
+                cv_line(px,py,x,y,c); px=x; py=y;
             }
         }
     }
 
-    /* Midrange: the ship rolls around its centre of mass. A moving keel
-       highlight and offset deck line make the hull's rocking visible while
-       keeping the original ship pixels and silhouette intact. */
-    amp = mids * 3 / 1000;
-    boat = mix565(RGB(52,18,70), hue[2], clamp(mids / 4, 0, 125));
-    if (amp > 0) {
-        int32_t roll = isin(vs.wph + 93u) * amp >> 15;
-        int32_t bow = isin(vs.wph + 93u + 256u) * amp >> 15;
-        cv_line(43, 126 + roll, 72, 137 + roll, boat);
-        cv_line(72, 137 + roll, 111, 145 + bow, boat);
-        cv_line(111, 145 + bow, 139, 144 + bow, boat);
-        cv_line(139, 144 + bow, 164, 137 + roll, boat);
-        cv_line(61, 111 + roll, 110, 113 + roll, mix565(boat, C_WHITE, clamp(mids / 10, 0, 65)));
-        cv_line(110, 113 + roll, 160, 109 + bow, mix565(boat, C_WHITE, clamp(mids / 10, 0, 65)));
+    /* Midrange rocks the hull and shifts the deck highlights. */
+    a=m*3/1000;
+    if(a){
+        int32_t r=isin(vs.wph+93u)*a>>15, q=isin(vs.wph+349u)*a>>15;
+        c=mix565(RGB(52,18,70),hue[2],clamp(m/4,0,125));
+        cv_line(43,126+r,72,137+r,c);
+        cv_line(72,137+r,111,145+q,c);
+        cv_line(111,145+q,164,137+r,c);
+        cv_line(61,111+r,160,109+q,mix565(c,C_WHITE,clamp(m/10,0,65)));
     }
 
-    /* Sound-reactive note glints retain the existing pitch/envelope/LFO/timbre
-       response, but do not animate the scene when no audio is present. */
-    level = volume;
-    for (i = 0; i < VIS_FIREWORKS; ++i) {
-        const vis_firework_t *f = &vis_fw_groups[i];
-        if (level > 0 && f->live && f->envelope > 80u) {
-            int32_t drift = (int32_t)((vs.wph + f->age * 23u) & 31u) - 16;
-            uint16_t c = mix565(RGB(8,16,40),
-                hue[((uint32_t)f->spectral / 64u + f->model) & 3u],
-                clamp(vis_note_strength(f) * level / 1000, 0, 230));
-            x = clamp((int32_t)f->x + drift * f->modulation / 256, 2, 237);
-            y = clamp((int32_t)f->y + drift * f->modulation / 320, 2, 237);
-            cv_pset(x, y, c);
+    /* Note glints fade completely with the audio level. */
+    for(i=0;i<VIS_FIREWORKS;i++){
+        const vis_firework_t *f=&vis_fw_groups[i];
+        if(v && f->live && f->envelope>80u){
+            int32_t d=(int32_t)((vs.wph+f->age*23u)&31u)-16;
+            c=mix565(RGB(8,16,40),hue[((uint32_t)f->spectral/64u+f->model)&3u],
+                clamp(vis_note_strength(f)*v/1000,0,230));
+            x=clamp((int32_t)f->x+d*f->modulation/256,2,237);
+            y=clamp((int32_t)f->y+d*f->modulation/320,2,237);
+            cv_pset(x,y,c);
         }
     }
 }
