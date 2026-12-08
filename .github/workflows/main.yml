@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - plaits-development
+  pull_request:
+    branches:
+      - plaits-development
 
 permissions:
   contents: read
