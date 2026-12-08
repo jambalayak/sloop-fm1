@@ -119,12 +119,6 @@ semantic_names = {
 for display_name, env in zip(names, envelopes):
     name = semantic_names.get(display_name, display_name)
     attack, decay, sustain, release = env
-    # Bundled DX7 patches use their own patch-derived envelopes; validate them
-    # against the broad natural-tail limits, not recipe-name heuristics.
-    if name.startswith("DX"):
-        if attack > 64 or decay < 32 or release < 24:
-            raise SystemExit(f"{name}: DX7 patch envelope is outside the safe playable range")
-        continue
     bell_like = re.search(r"bell|chime|marimba|mallet|xylophone|steel drum|wood block|snare|hi.hat", name, re.I)
     if percussive.search(name) and (not pads.search(name) or bell_like):
         if decay < 64 or release < 44:
@@ -212,28 +206,14 @@ if not lfo_profiles:
     raise SystemExit("Factory preset bank has no programmed LFO profiles")
 
 
-# The three Plaits 1.2 six-op models each contain 32 real DX7-format factory patches.
-fm_rows = re.findall(r'\{"(DX([1-3])-([0-9]{2}) [^"]+)",\s*\{\s*(\d+)\s*,\s*(\d+)', preset_block)
-if len(fm_rows) != 96:
-    raise SystemExit(f"Expected 96 named bundled DX patches, found {len(fm_rows)}")
-for name, bank_text, slot_text, model_text, harmonics_text in fm_rows:
-    bank_no, slot, model, harmonics = int(bank_text), int(slot_text), int(model_text), int(harmonics_text)
-    expected_harmonics = round((slot - 1) * 127 / 31)
-    if model != bank_no + 1:
-        raise SystemExit(f"{name}: expected Plaits six-op model {bank_no + 1}, got {model}")
-    if harmonics != expected_harmonics:
-        raise SystemExit(f"{name}: expected patch selector {expected_harmonics}, got {harmonics}")
-if len({row[0] for row in fm_rows}) != 96:
-    raise SystemExit("DX factory patch names must be unique")
-
 models = {int(row[1]) for row in presets}
-expected = set(range(23))
+expected = set(range(20))
 if models != expected:
     raise SystemExit(f"Factory preset bank does not cover all 23 models: missing {sorted(expected - models)}")
 
 for (name, model_text, *_env), (kind, bank_name) in zip(presets, bank):
     model = int(model_text)
-    expected_kind = "BK_BASS" if model < 8 else "BK_KEYS" if model < 15 else "BK_ORGAN"
+    expected_kind = "BK_BASS" if model < 5 else "BK_KEYS" if model < 12 else "BK_ORGAN"
     if kind != expected_kind:
         raise SystemExit(f"{bank_name}: expected {expected_kind} for model {model}, got {kind}")
 
@@ -272,4 +252,4 @@ for number, name, model_source, trigger_source, h, t, m in recipe_rows:
             f"Recipe {number} {name}: source trigger={trigger_source.strip()}, firmware trigger_unpatched={name.strip() in trigger_unpatched_names}"
         )
 
-print(f"HORATIO factory browser and 91 source H/T/M mappings OK: {len(bank)} unique presets cover all 23 HORATIO models with {len(set(envelopes))} ADSR shapes and {len(set(filter_cutoffs))} filter cutoff values.")
+print(f"HORATIO factory browser and 91 source H/T/M mappings OK: {len(bank)} unique presets cover all 20 HORATIO models with {len(set(envelopes))} ADSR shapes and {len(set(filter_cutoffs))} filter cutoff values.")
