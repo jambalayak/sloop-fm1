@@ -125,8 +125,10 @@ void horatio_plaits_configure(uint32_t slot, uint32_t model, int32_t pitch_q7,
     if (!initialized || slot >= kVoiceCount) return;
     PlaitsSlot *s = &slots[slot];
     if (model >= HORATIO_PLAITS_MODELS) model = HORATIO_PLAITS_MODELS - 1u;
-    /* Keep Speech out of the browser; public IDs 15+ skip upstream Speech (15). */
-    if (model >= 15u) ++model;
+    /* Public model IDs omit the three six-op FM slots and upstream Speech.
+     * The remaining models map to the compact 21-engine Plaits registry. */
+    if (model >= 2u) model += 3u;
+    if (model >= 12u) ++model;
     if (harmonics > 32767u) harmonics = 32767u;
     if (timbre > 32767u) timbre = 32767u;
     if (morph > 32767u) morph = 32767u;
