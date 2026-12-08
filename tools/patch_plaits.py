@@ -40,11 +40,9 @@ if "kSampleRate = HORATIO_FS_HZ" not in source or "kCorrectedSampleRate = HORATI
 header.write_text(source)
 print("Plaits sample rate adapted to HORATIO-1: 44.1 kHz")
 
-# HORATIO-1 exposes the complete 24-model Plaits 1.2 set: the eight
-# orange-bank additions followed by the original green and red banks.
-# The pinned upstream voice.cc already registers these in model order:
-# VA VCF, phase distortion, three 6-op FM banks, wave terrain,
-# string machine, chiptune, then the original 16 engines.
+# HORATIO-1 retains 20 public Plaits models. The pinned upstream registry
+# contains 21 engines after removing the three six-op FM slots; Speech remains
+# registered internally but is intentionally omitted from the public browser.
 voice_h = root / "third_party" / "eurorack" / "plaits" / "dsp" / "voice.h"
 voice_cc = root / "third_party" / "eurorack" / "plaits" / "dsp" / "voice.cc"
 vh = voice_h.read_text()
