@@ -6,7 +6,7 @@
 /* The FM-1 value field is five characters wide. Keep these compact so
  * every model remains distinguishable instead of being silently truncated. */
 static const char *const PL_MODEL_NAMES[HORATIO_PLAITS_MODELS] = {
-    /* Orange bank: Plaits 1.2 additions (six-op FM banks share one engine). */
+    /* Orange bank: retained Plaits 1.2 additions. */
     "VA-VCF", "P-DST", "TERRN", "STR-M", "CHIP",
     /* Green bank: original pitched-sound models. */
     "V-ANL", "W-SHP", "2-OP", "FORMT", "ADDIT", "W-TBL", "CHORD",
@@ -18,7 +18,7 @@ static const char *const PL_MODEL_NAMES[HORATIO_PLAITS_MODELS] = {
  * to Plaits 0..127. Per-recipe trigger-patch state is implemented below; CV
  * attenuator routing, pitch-range guidance and envelope LED counts remain
  * documented limitations in HORATIO-1-FACTORY-PRESET-BANK.md. */
-/* 91 Rochefsky recipes, three six-op bank selectors and 96 bundled DX7 patches.
+/* 91 Rochefsky recipes remain. Six-op FM and its 96 bundled DX7 patches are excluded.
  * AUX routing notes are translated to AUX MIX. */
 static const preset_t PL_PRESETS[] = {
     {"BOWED HARM", {15, 25, 25, 64, 64, 64, 0, 127}, {25, 84, 104, 88}, 12, 0, {0, 0, 0, 0}, {0, 0, 0, 0}, 0, {P_TFLT + 1, -38, 0, 0, 0, 0, 0, 0}, LFO(32, 0, 42, 1, 0, 0, 3, 13, 2, 8), .trigger_unpatched = 1},
@@ -112,9 +112,6 @@ static const preset_t PL_PRESETS[] = {
     {"HOUSE CHORD", {6, 51, 102, 64, 64, 64, 64, 127}, {30, 84, 97, 88}, 16, 0, {0, 0, 0, 0}, {0, 0, 0, 0}, 0, {P_TFLT + 1, -18, 0, 0, 0, 0, 0, 0}, LFO(43, 3, 0, 5, 0, 1, 4, 14, 3, 5)},
     {"SURPRISE ARP", {6, 13, 114, 64, 64, 64, 64, 127}, {0, 70, 75, 44}, 16, 0, {0, 0, 0, 0}, {0, 0, 0, 0}, 0, {P_TFLT + 1, -18, 0, 0, 0, 0, 0, 0}},
     {"ARP SET", {7, 64, 64, 64, 64, 64, 64, 127}, {2, 70, 86, 44}, 16, 0, {0, 0, 0, 0}, {0, 0, 0, 0}, 0, {P_TFLT + 1, -18, 0, 0, 0, 0, 0, 0}},
-    /* The Rochefsky sheet does not enumerate DX7 patches; these three entries
-     * expose each Plaits 1.2 six-op bank using its bundled default patch data. */
-    /* 96 named factory patches unpacked by Plaits from its three bundled DX banks. */
 };
 
 static uint16_t plaits_q15(int32_t value) {
