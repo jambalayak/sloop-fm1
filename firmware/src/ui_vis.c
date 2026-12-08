@@ -34,6 +34,8 @@ static struct {
     uint32_t free_q8, last_ms, wph;                 /* beats (1/256) when stopped; the wires' phase */
     uint32_t alchemy_phase, alchemy_beat;          /* accumulated phase and held transport beat */
     int16_t alchemy_motion;                        /* smoothed note energy: 0 still, 1000 full motion */
+    uint8_t spider_t;                              /* loud-sound spider visibility / fade */
+    uint32_t spider_phase;                         /* spider crawl around the web */
     uint8_t lj_n;
 } vs;
 /* the spectrum's 32 bands: bins of the 512-point FFT at 22 050 Hz (43 Hz each), 40 Hz .. 10 kHz */
@@ -933,88 +935,171 @@ static int32_t vis_note_band_energy(uint8_t first, uint8_t last)
  * heap allocation or external assets; motion and colour stay audio-reactive. */
 static void vis_spiderbite(void)
 {
-    static const uint16_t web_col[8] = {
-        RGB(65, 190, 255), RGB(90, 245, 220), RGB(135, 255, 150),
-        RGB(245, 240, 110), RGB(255, 170, 100), RGB(255, 115, 175),
-        RGB(190, 130, 255), RGB(120, 145, 255)
+    static const uint16_t low_col[4] = {
+        RGB(70, 115, 255), RGB(90, 155, 255), RGB(120, 185, 255), RGB(145, 205, 255)
+    };
+    static const uint16_t mid_col[4] = {
+        RGB(65, 220, 205), RGB(90, 245, 175), RGB(155, 255, 145), RGB(195, 245, 125)
+    };
+    static const uint16_t high_col[4] = {
+        RGB(255, 205, 115), RGB(255, 165, 120), RGB(255, 140, 180), RGB(220, 155, 255)
     };
     uint32_t spoke, seg, ring;
     uint32_t phase = vs.wph;
     int32_t overall = (int32_t)vs.lvl[4];
     int32_t bass = vis_band_energy(0u, 8u);
-    int32_t mids = vis_band_energy(8u, 21u);
-    int32_t treble = vis_band_energy(21u, 32u);
+    int32_t low_mid = vis_band_energy(8u, 16u);
+    int32_t high_mid = vis_band_energy(16u, 24u);
+    int32_t treble = vis_band_energy(24u, 32u);
+    int32_t bass_pulse = bass / 32;
+    int32_t mid_tension = low_mid / 90;
+    int32_t high_shimmer = treble / 110;
 
-    cv_rect(0, 0, 240, 240, RGB(2, 4, 16));
-    /* Very faint radial guides keep the web legible between notes. */
-    for (spoke = 0; spoke < 10u; ++spoke) {
-        uint32_t a = spoke * 1024u / 10u;
-        int32_t x = 120 + (icos(a) * 108 >> 15);
-        int32_t y = 120 + (isin(a) * 108 >> 15);
-        cv_line(120, 120, x, y, RGB(9, 17, 36));
+    /* Update the spider once per frame (the display is rendered in two halves).
+       It appears only on a genuinely loud passage, then crawls briefly as the
+       sound falls away. The crawl rate follows upper-mid / treble activity. */
+    if (cv_oy == 0) {
+        if (overall > 790)
+            vs.spider_t = 90u;
+        else if (vs.spider_t)
+            vs.spider_t--;
+        vs.spider_phase += 3u + (uint32_t)(high_mid / 90 + treble / 65);
     }
 
-    /* Polygonal rings: each of the ten spans is independently pulled by
-       its frequency band, with waveform-driven sag and a small tremor. */
-    for (ring = 0; ring < 6u; ++ring) {
+    cv_rect(0, 0, 240, 240, RGB(2, 4, 14));
+
+    /* A true radial web: twelve taut spokes meet at a small central hub.
+       Each spoke has its own frequency lane, so different notes light up
+       different directions instead of making the whole web breathe together. */
+    for (spoke = 0; spoke < 12u; ++spoke) {
+        uint32_t a = spoke * 1024u / 12u;
+        uint32_t band = spoke * 32u / 12u;
+        int32_t level = vs.bar[band];
+        int32_t length = 91 + level / 24 + bass_pulse / 3;
+        int32_t px = 120, py = 120;
+        for (seg = 1; seg <= 18u; ++seg) {
+            int32_t r = length * (int32_t)seg / 18;
+            int32_t ripple = (int32_t)(isin(phase * 2u + spoke * 61u + seg * 19u) *
+                              (1 + mid_tension + level / 260) >> 15);
+            int32_t x = 120 + (icos(a) * (r + ripple) >> 15);
+            int32_t y = 120 + (isin(a) * (r + ripple) >> 15);
+            uint16_t base = band < 8u ? low_col[(band / 2u) & 3u] :
+                            band < 20u ? mid_col[(band / 3u) & 3u] :
+                            high_col[(band / 3u) & 3u];
+            uint16_t c = mix565(RGB(5, 9, 20), base, 46 + level * 174 / 1000);
+            cv_line(px, py, x, y, c);
+            if (seg == 18u && level > 95)
+                cv_pset(x, y, mix565(c, C_WHITE, level / 7));
+            px = x; py = y;
+        }
+    }
+
+    /* Eight concentric capture spirals. Each ring is woven from twelve
+       curved bays; the thread sags between spokes, as on a real orb web.
+       Bass moves the inner rings, low mids pull the middle, and high
+       frequencies make the outer silk shimmer and flash. */
+    for (ring = 0; ring < 8u; ++ring) {
+        uint32_t band0 = ring < 2u ? ring * 4u :
+                         ring < 5u ? 8u + (ring - 2u) * 4u :
+                         20u + (ring - 5u) * 4u;
         int32_t px = 0, py = 0;
-        for (seg = 0; seg <= 50u; ++seg) {
-            uint32_t sector = seg / 5u;
-            uint32_t sub = seg % 5u;
-            uint32_t band = (ring * 4u + sector * 3u + 1u) & 31u;
-            uint32_t a = seg * 1024u / 50u;
+        for (seg = 0; seg <= 72u; ++seg) {
+            uint32_t sector = seg / 6u;
+            uint32_t sub = seg % 6u;
+            uint32_t band = band0 + (sector * 2u) % 4u;
             int32_t level = vs.bar[band];
-            int32_t wobble = (int32_t)(isin(phase * (1u + ring) / 3u +
-                                      sector * 71u + sub * 13u) *
-                                      (2 + treble / 180) >> 15);
-            int32_t sag = (int32_t)(isin(sub * 102u + phase / 5u +
-                                  sector * 37u) * (2 + level / 210) >> 15);
-            int32_t radius = 13 + (int32_t)ring * 16 + level * (2 + (int32_t)ring) / 190
-                           + wobble + sag;
-            int32_t x = 120 + (icos(a) * radius >> 15);
-            int32_t y = 120 + (isin(a) * radius >> 15);
-            uint16_t c = mix565(RGB(7, 12, 28), web_col[(band / 4u + ring) & 7u],
-                                48 + level * 176 / 1000);
+            uint32_t a = seg * 1024u / 72u;
+            int32_t radius = 15 + (int32_t)ring * 12;
+            int32_t sag = (int32_t)(isin(sub * 85u + phase / 7u + sector * 23u) *
+                          (2 + level / 190 + (ring >= 5u ? high_shimmer : mid_tension)) >> 15);
+            int32_t pulse = ring < 2u ? bass_pulse / (ring + 2u) :
+                            ring < 5u ? mid_tension : high_shimmer;
+            int32_t wobble = (int32_t)(isin(phase / (2u + ring) + sector * 47u + ring * 31u) *
+                             (1 + pulse) >> 15);
+            int32_t r = radius + sag + wobble + level * (ring < 2u ? 2 : 1) / 260;
+            int32_t x = 120 + (icos(a) * r >> 15);
+            int32_t y = 120 + (isin(a) * r >> 15);
+            uint16_t base = ring < 2u ? low_col[(band / 2u) & 3u] :
+                            ring < 5u ? mid_col[(band / 2u) & 3u] :
+                            high_col[(band / 2u) & 3u];
+            uint16_t c = mix565(RGB(5, 9, 20), base, 58 + level * 166 / 1000);
             if (seg) {
                 cv_line(px, py, x, y, c);
-                if ((seg + ring) % 5u == 0u && level > 90)
-                    cv_pset(x, y, mix565(c, C_WHITE, level / 9));
+                if (sub == 0u && level > 125)
+                    cv_pset(x, y, mix565(c, C_WHITE, 90 + level / 8));
             }
             px = x; py = y;
         }
     }
 
-    /* Ten individually vibrating radial strands. Their reach and glow are
-       mapped to separate spectral bands rather than a single master level. */
-    for (spoke = 0; spoke < 10u; ++spoke) {
-        uint32_t band = (spoke * 3u + 2u) & 31u;
+    /* Fine bridge threads between adjacent capture spirals make the woven
+       structure read as silk, not a stack of independent polygons. */
+    for (ring = 0; ring < 7u; ++ring) {
+        uint32_t band = ring < 2u ? 3u + ring * 2u :
+                        ring < 5u ? 11u + (ring - 2u) * 2u : 23u + (ring - 5u) * 2u;
         int32_t level = vs.bar[band];
-        int32_t length = 52 + level * 53 / 1000 + bass / 35;
-        int32_t px = 120, py = 120;
-        for (seg = 1; seg <= 12u; ++seg) {
-            uint32_t a = spoke * 1024u / 10u;
-            int32_t r = length * (int32_t)seg / 12;
-            int32_t tremor = (int32_t)(isin(phase * 2u + spoke * 83u +
-                                  seg * 47u) * (1 + level / 230 + mids / 260) >> 15);
-            int32_t x = 120 + (icos(a) * (r + tremor) >> 15);
-            int32_t y = 120 + (isin(a) * (r + tremor) >> 15);
-            uint16_t c = mix565(RGB(5, 9, 22), web_col[(band / 4u + spoke) & 7u],
-                                55 + level * 180 / 1000);
-            cv_line(px, py, x, y, c);
-            if (seg == 12u && level > 70)
-                vis_circle(x, y, 1 + level / 420, mix565(c, C_WHITE, level / 8));
-            px = x; py = y;
+        uint16_t c = mix565(RGB(4, 8, 18), ring < 2u ? low_col[1] :
+                            ring < 5u ? mid_col[1] : high_col[1], 24 + level / 7);
+        for (spoke = 0; spoke < 12u; ++spoke) {
+            uint32_t a = spoke * 1024u / 12u;
+            int32_t r0 = 15 + (int32_t)ring * 12;
+            int32_t r1 = r0 + 12;
+            int32_t x0 = 120 + (icos(a) * r0 >> 15);
+            int32_t y0 = 120 + (isin(a) * r0 >> 15);
+            int32_t x1 = 120 + (icos(a + 1024u / 24u) * (r0 + 6) >> 15);
+            int32_t y1 = 120 + (isin(a + 1024u / 24u) * (r0 + 6) >> 15);
+            int32_t x2 = 120 + (icos(a) * r1 >> 15);
+            int32_t y2 = 120 + (isin(a) * r1 >> 15);
+            cv_line(x0, y0, x1, y1, c);
+            cv_line(x1, y1, x2, y2, c);
         }
     }
 
-    /* The hub flashes gently with bass and note energy; silence leaves
-       a dim, slowly trembling web rather than a blank display. */
+    /* The central attachment point pulses with bass; a separate outer halo
+       responds to the treble so the frequency ranges remain visually distinct. */
     {
-        int32_t glow = clamp(24 + bass / 5 + overall / 7, 24, 220);
-        vis_circle(120, 120, 5 + bass / 180, mix565(RGB(8, 15, 32),
-                   RGB(150, 225, 255), glow));
-        vis_ellipse(120, 120, 2 + bass / 260, 2 + bass / 260,
-                    mix565(RGB(10, 20, 38), C_WHITE, clamp(glow, 0, 160)));
+        int32_t glow = clamp(28 + bass / 5, 28, 220);
+        int32_t halo = clamp(18 + treble / 4, 18, 190);
+        vis_circle(120, 120, 4 + bass / 210, mix565(RGB(7, 13, 28), low_col[1], glow));
+        vis_ellipse(120, 120, 2 + bass / 300, 2 + bass / 300,
+                    mix565(RGB(8, 14, 28), C_WHITE, glow / 2));
+        vis_circle(120, 120, 8 + high_mid / 90, mix565(RGB(4, 8, 18), high_col[2], halo / 2));
+    }
+
+    /* A small, recognisable eight-legged spider appears only after a loud
+       hit. Its position crawls around the web; its legs are drawn separately
+       so it reads as an animal silhouette rather than another bright node. */
+    if (vs.spider_t) {
+        uint32_t a = vs.spider_phase / 2u;
+        int32_t radius = 48 + (int32_t)((vs.spider_phase / 29u) % 25u);
+        int32_t sx = 120 + (icos(a) * radius >> 15);
+        int32_t sy = 120 + (isin(a) * radius >> 15);
+        int32_t dx = (int32_t)(icos(a + 256u) >> 12);
+        int32_t dy = (int32_t)(isin(a + 256u) >> 12);
+        int32_t tx = -dy, ty = dx;
+        int32_t leg = 7 + (int32_t)(vs.spider_t > 60u ? 2u : vs.spider_t / 30u);
+        uint16_t body = mix565(RGB(25, 12, 35), C_WHITE, vs.spider_t * 2);
+        uint16_t eye = mix565(RGB(80, 30, 70), RGB(255, 225, 185), vs.spider_t * 2);
+        int32_t side;
+        /* Four pairs of bent legs, splayed along and across the direction of travel. */
+        for (side = -1; side <= 1; side += 2) {
+            int32_t k;
+            for (k = 0; k < 4; ++k) {
+                int32_t along = (k - 1) * 3;
+                int32_t lx = sx + (dx * along >> 15);
+                int32_t ly = sy + (dy * along >> 15);
+                int32_t elbow_x = lx + (tx * side * (leg + k) >> 15) + (dx * (side * (k - 1)) >> 15);
+                int32_t elbow_y = ly + (ty * side * (leg + k) >> 15) + (dy * (side * (k - 1)) >> 15);
+                int32_t foot_x = lx + (tx * side * (leg + 4 + k) >> 15) + (dx * (side * (k - 2) * 2) >> 15);
+                int32_t foot_y = ly + (ty * side * (leg + 4 + k) >> 15) + (dy * (side * (k - 2) * 2) >> 15);
+                cv_line(lx, ly, elbow_x, elbow_y, body);
+                cv_line(elbow_x, elbow_y, foot_x, foot_y, body);
+            }
+        }
+        cv_line(sx - dx / 3, sy - dy / 3, sx + dx / 3, sy + dy / 3, body);
+        vis_ellipse(sx + dx / 3, sy + dy / 3, 4, 3, body);
+        vis_ellipse(sx - dx / 3, sy - dy / 3, 2, 2, eye);
+        cv_pset(sx - dx / 3, sy - dy / 3, C_WHITE);
     }
 }
 
