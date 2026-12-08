@@ -17,7 +17,7 @@ static float beads_sqrt(float x) {
     return y;
 }
 #endif
-#define DLY_LEN 65536u           /* 1.49 s: 1/4 down to 41 BPM, 1/8 dotted down to 31, 1/4 dotted down to 61 (clamped below) */
+#define DLY_LEN 32768u           /* 0.74 s: half-size tempo-delay buffer; delay_samples() clamps longer divisions */
 #define CHO_LEN 2048u
 static int16_t dly_buf[DLY_LEN] __attribute__((section(".pool")));
 static int16_t cho_buf[CHO_LEN] __attribute__((section(".pool")));
