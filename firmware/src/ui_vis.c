@@ -1501,9 +1501,9 @@ static void vis_bars3d(void)
 }
 
 
-/* HORATIO: keep the generated boot image untouched and animate only light.
- * Bass ripples the sea, mids sweep a soft beam through the ship, treble
- * scintillates the sky; note envelopes, LFO and Plaits timbre colour events. */
+/* HORATIO: animate the exact generated boot image without redrawing it.
+ * Bass drives water reflections, mids sweep light, treble wakes stars, and
+ * note envelopes/LFO/timbre add small local glints. */
 static void vis_horatio(void)
 {
     static const uint8_t stars[8][2] = {
@@ -1516,48 +1516,40 @@ static void vis_horatio(void)
     int32_t bass = vis_band_energy(0u, 7u);
     int32_t mids = vis_band_energy(7u, 23u);
     int32_t treble = vis_band_energy(23u, 32u);
-    int32_t level = clamp(12 + mids / 5 + vs.lvl[4] / 8, 0, 170);
+    int32_t x, shine;
 
-    /* A narrow moving midrange beam lets the original sails and ship artwork
-       remain visible beneath it instead of drawing a substitute ship. */
-    if (level > 18) {
-        int32_t x = 20 + (int32_t)((vs.wph >> 3) % 200u);
-        cv_line(x, 24, x, 139, mix565(RGB(10,18,42), hue[1], level));
+    /* A quiet beam moves over the original sails with midrange energy. */
+    if (mids > 90) {
+        x = 20 + (int32_t)((vs.wph >> 3) % 200u);
+        cv_line(x, 24, x, 139, mix565(RGB(10,18,42), hue[1], clamp(mids / 5, 0, 150)));
     }
 
-    /* Bass energy bends and brightens short reflections below the hull. */
+    /* Short reflections stay below the ship and follow the bass pulse. */
+    shine = clamp(bass / 4 + vs.lvl[0] / 8, 0, 190);
     for (i = 0; i < 6u; ++i) {
-        int32_t phase = (int32_t)(vs.wph * 2u + i * 83u);
-        int32_t x = 18 + (int32_t)i * 35 + (int32_t)((vs.wph >> 5) % 19u);
-        int32_t y = 151 + (int32_t)i * 5 + (int32_t)((isin(phase) * (2 + bass / 90)) >> 15);
-        int32_t shine = clamp(8 + bass / 4 + vs.lvl[0] / 8, 0, 190);
-        cv_line(x, y, x + 15 + bass / 90, y, mix565(RGB(4,16,42), hue[0], shine));
+        x = 18 + (int32_t)i * 35 + (int32_t)((vs.wph >> 5) % 19u);
+        cv_line(x, 151 + (int32_t)i * 5,
+                x + 15 + bass / 90, 151 + (int32_t)i * 5,
+                mix565(RGB(4,16,42), hue[0], shine));
     }
 
-    /* Treble wakes tiny points in the original sky. */
-    for (i = 0; i < 8u; ++i) {
-        uint32_t phase = vs.wph / 4u + i * 17u;
-        if ((phase & 31u) < (uint32_t)(1 + clamp(treble / 70, 0, 8))) {
-            int32_t x = stars[i][0], y = stars[i][1];
-            cv_pset(x, y, mix565(RGB(24,36,68), C_WHITE, clamp(treble / 2, 0, 230)));
-        }
-    }
+    /* Treble energy scintillates points in the original sky. */
+    if (treble > 70)
+        for (i = 0; i < 8u; ++i)
+            if (((vs.wph / 4u + i * 17u) & 31u) < (uint32_t)clamp(treble / 70, 1, 8))
+                cv_pset(stars[i][0], stars[i][1],
+                        mix565(RGB(24,36,68), C_WHITE, clamp(treble / 2, 0, 230)));
 
-    /* Triggered notes stay local: pitch sets position, envelope sets size,
-       LFO adds drift, and the captured Plaits timbre selects the hue. */
+    /* Notes add restrained glints; pitch, envelope, LFO and timbre all matter. */
     for (i = 0; i < VIS_FIREWORKS; ++i) {
         const vis_firework_t *f = &vis_fw_groups[i];
-        if (f->live) {
-            int32_t strength = vis_note_strength(f);
+        if (f->live && f->envelope > 80u) {
             int32_t drift = (int32_t)((isin(vs.wph * 3u + f->age * 23u) * f->modulation) >> 15);
-            int32_t x = clamp((int32_t)f->x + drift / 24, 2, 237);
-            int32_t y = clamp((int32_t)f->y + drift / 32, 2, 237);
-            uint16_t c = mix565(RGB(8,16,40), hue[((uint32_t)f->spectral / 64u + f->model) & 3u], clamp(strength, 0, 230));
-            if (strength > 10) {
-                cv_pset(x, y, c);
-                if (f->envelope > 80u)
-                    cv_line(x - 2, y, x + 2, y, c);
-            }
+            uint16_t c = mix565(RGB(8,16,40),
+                hue[((uint32_t)f->spectral / 64u + f->model) & 3u],
+                clamp(vis_note_strength(f), 0, 230));
+            x = clamp((int32_t)f->x + drift / 24, 2, 237);
+            cv_pset(x, clamp((int32_t)f->y + drift / 32, 2, 237), c);
         }
     }
 }
