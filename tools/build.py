@@ -461,7 +461,8 @@ def main():
         img, syms, dis, rt = build_app()
     except SystemExit:
         # (2.7) the flash is full: the boot logo as text ("S" and "LOOP" in the tracks' colours, splash.c) gives 4.6 KB
-        if "overflow" not in LAST_ERR or os.environ.get("FELUCCA_LOGO_TEXT") == "1":
+        if ("overflow" not in LAST_ERR or os.environ.get("FELUCCA_LOGO_TEXT") == "1"
+                or os.environ.get("HORATIO_PLAITS") == "1"):
             raise
         print("build: the flash is full: building again with the boot logo as text (FELUCCA_LOGO_TEXT=1, 4.6 KB less)")
         os.environ["FELUCCA_LOGO_TEXT"] = "1"
