@@ -1,16 +1,16 @@
 # HORATIO-1 Factory Preset Bank
 
-**Factory bank:** 190 entries: 91 complete Rochefsky Plaits 1.2 recipes, three six-op FM bank selectors, and all 96 bundled DX7-format patches (32 in each of Plaits' three FM banks). The PRESETS browser exposes every entry in source-sheet order and groups them by Plaits bank (ORNG, GREEN, RED).
+**Factory bank:** 91 complete Rochefsky Plaits 1.2 recipes. The three six-op FM models and their 96 bundled DX7-format patches have been removed from HORATIO to reduce firmware flash usage. The PRESETS browser exposes the retained recipes in source-sheet order.
 
 **Source:** [Rochefsky — Plaits sound-design recipes](https://www.rochefsky.com/learnings/plaits), shared spreadsheet/PDF supplied for this project.
 
 ## Model mapping
 
-The source's bank/model numbers map to the 24 Plaits 1.2 engines as follows:
+The retained model indices are compacted after removing the three six-op FM models and skipping Speech:
 
-- Orange 1–8 → HORATIO model indices 0–7
-- Green 1–7 → HORATIO model indices 8–14
-- Red 1–8 → HORATIO model indices 15–22
+- Orange retained models → HORATIO indices 0–4
+- Green models → HORATIO indices 5–11
+- Red models → HORATIO indices 12–19
 
 The model index is zero-based in firmware. The recipe bank order follows the source sheet, not a genre grouping.
 
@@ -124,27 +124,3 @@ The model index is zero-based in firmware. The recipe bank order follows the sou
 This is a faithful first translation of the complete recipe settings that HORATIO can currently represent, not a claim that every modular CV/trigger patch has been recreated.
 
 
-## Additional six-op model selectors
-
-The source recipe sheet does not enumerate the three DX7-style six-op banks. HORATIO adds three neutral starting presets so all eight orange-bank models are reachable from the factory browser:
-
-| # | Preset | Model index | Patch source |
-|---:|---|---:|---|
-| 92 | FM BANK I | 2 | Bundled default patch data |
-| 93 | FM BANK II | 3 | Bundled default patch data |
-| 94 | FM BANK III | 4 | Bundled default patch data |
-
-These are model-access presets, not named DX7 patch collections. The browser's three categories are the Plaits banks: ORNG (models 0–7), GREEN (8–15), and RED (16–23).
-
-
-## Built-in six-operator FM patch banks
-
-HORATIO exposes the 96 factory patches already bundled with the pinned Plaits v1.2 source. These are real DX7-format patch records unpacked by Plaits' six-op engine, not newly invented names or blank bank selectors.
-
-- **DX1** uses Plaits model 2 and contains 32 bass/synth patches.
-- **DX2** uses Plaits model 3 and contains 32 electric piano, keyboard, bell and percussion patches.
-- **DX3** uses Plaits model 4 and contains 32 organ, pad, string and brass patches.
-
-Each browser entry selects its own model and maps HARMONICS to one of the 32 factory patch slots. The embedded patch names are prefixed with the bank and slot number (for example, `DX2-01 EPIAN
-
-The six-op engine's internal operator envelopes, algorithms, feedback, LFO and keyboard scaling remain intact. HORATIO's ordinary HARMONICS/TIMBRE/MORPH controls continue to affect the engine as designed; the factory preset sets a neutral starting point for TIMBRE and MORPH. No external SysEx upload mechanism is required for these built-in patches.
