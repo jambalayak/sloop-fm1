@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - plaits-development
+      - restore-horatio-splash-visualizer
   pull_request:
     branches:
       - plaits-development
