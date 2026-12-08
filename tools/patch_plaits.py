@@ -73,14 +73,14 @@ if "const int kMaxEngines = 24;" not in vh and "const int kMaxEngines = 21;" not
 six_op_include = '#include "plaits/dsp/engine2/six_op_engine.h"'
 six_op_member = '  SixOpEngine six_op_engine_;'
 if six_op_include in vh:
-    vh = vh.replace(six_op_include + "\\n", "", 1)
+    vh = vh.replace(six_op_include + "\n", "", 1)
 if six_op_member in vh:
-    vh = vh.replace(six_op_member + "\\n", "", 1)
+    vh = vh.replace(six_op_member + "\n", "", 1)
 if "const int kMaxEngines = 24;" in vh:
     vh = vh.replace("const int kMaxEngines = 24;", "const int kMaxEngines = 21;", 1)
 if "const int kMaxEngines = 21;" not in vh:
     raise SystemExit("Plaits voice.h changed: cannot set 21-model registry")
-vc, removed = re.subn(r"^\\s*engines_\\.RegisterInstance\\(&six_op_engine_, true, 1\\.0f, 1\\.0f\\);\\n", "", vc, flags=re.M)
+vc, removed = re.subn(r"^\s*engines_\.RegisterInstance\(&six_op_engine_, true, 1\.0f, 1\.0f\);\n", "", vc, flags=re.M)
 if removed not in (0, 3):
     raise SystemExit(f"Expected three six-op registrations, found {removed}")
 if six_op_include in vh or six_op_member in vh or "six_op_engine_" in vc:
