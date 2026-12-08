@@ -1492,22 +1492,31 @@ static void vis_horatio_warp(int32_t bass, int32_t mids, int32_t treble, uint32_
         }
     }
 
-    /* Bass drives a travelling swell along the waterline below the hull.
-       Keep it out of the ship's main silhouette so the keel stays rigid. */
+    /* Bass drives the full visible waterline. Leave the hull, mast and
+       rigging pixels untouched, but let the surrounding sea and reflections
+       travel vertically beneath and around the rigid ship. */
     if (water_amp) {
+        uint16_t mast = swap16(RGB(255, 226, 183));
+        uint16_t hull_a = swap16(RGB(37, 13, 70));
+        uint16_t hull_b = swap16(RGB(9, 8, 37));
         for (x = 0; x < cv_w; ++x) {
             int32_t shift = (isin(vs.wph * 2u + x * 13u) * water_amp) >> 15;
             if (!shift) continue;
             for (y = 0; y < cv_h; ++y) col[y] = cv_px[y * cv_w + x];
             for (y = 0; y < cv_h; ++y) {
                 uint32_t gy = screen_y + y;
-                if (gy >= 151u && gy <= 156u && (x < 28u || x > 226u)) {
-                    int32_t lo = 151u > screen_y ? (int32_t)(151u - screen_y) : 0;
+                uint16_t here = col[y];
+                if (gy >= 139u && gy <= 156u &&
+                    here != mast && here != hull_a && here != hull_b) {
+                    int32_t lo = 139u > screen_y ? (int32_t)(139u - screen_y) : 0;
                     int32_t hi = (int32_t)(156u - screen_y);
                     int32_t sy;
+                    uint16_t source;
                     if (hi >= (int32_t)cv_h) hi = (int32_t)cv_h - 1;
                     sy = clamp((int32_t)y - shift, lo, hi);
-                    cv_px[y * cv_w + x] = col[sy];
+                    source = col[sy];
+                    if (source != mast && source != hull_a && source != hull_b)
+                        cv_px[y * cv_w + x] = source;
                 }
             }
         }
