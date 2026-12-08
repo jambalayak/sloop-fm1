@@ -32,23 +32,7 @@ UI_SMALL static void sloop_logo_draw(uint32_t y0)
 }
 #else
 #include "sloop_logo.h"
-UI_SMALL static void sloop_logo_draw(uint32_t y0)
-{
-    uint32_t r0;
-    for (r0 = 0; r0 < SLOOP_SPLASH_H; r0 += 120u) {
-        uint32_t rows = SLOOP_SPLASH_H - r0 > 120u ? 120u : SLOOP_SPLASH_H - r0;
-        uint32_t lo = r0 * SLOOP_SPLASH_W, hi = (r0 + rows) * SLOOP_SPLASH_W, pos = 0, i;
-        cv_begin(SLOOP_SPLASH_W, rows, C_BLACK);
-        for (i = 0; i < sizeof SLOOP_SPLASH_RLE && pos < hi; i++) {
-            uint32_t run = (SLOOP_SPLASH_RLE[i] >> 4) + 1u, c = SLOOP_SPLASH_RLE[i] & 15u, p;
-            if (c && pos + run > lo)
-                for (p = pos < lo ? lo : pos; p < pos + run && p < hi; p++)
-                    cv_px[p - lo] = swap16(SLOOP_SPLASH_PAL[c]);
-            pos += run;
-        }
-        cv_blit((240u - SLOOP_SPLASH_W) / 2u, y0 + r0);
-    }
-}
+UI_SMALL static void sloop_logo_draw(uint32_t y0);
 #endif
 
 /* Draw the exact generated HORATIO boot-splash pixels into the current 240x120
@@ -81,6 +65,19 @@ static void splash_visualizer_art(uint32_t screen_y)
             }
         }
         pos += run;
+    }
+}
+#endif
+
+#if !FELUCCA_LOGO_TEXT
+/* Reuse the visualiser's splash decoder for the boot screen too. */
+UI_SMALL static void sloop_logo_draw(uint32_t y0)
+{
+    uint32_t pass;
+    for (pass = 0; pass < 2u; ++pass) {
+        cv_begin(240, 120, C_BLACK);
+        splash_visualizer_art(pass * 120u);
+        cv_blit(0, y0 + pass * 120u);
     }
 }
 #endif
