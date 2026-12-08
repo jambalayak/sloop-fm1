@@ -1085,7 +1085,9 @@ static void vis_spiderbite(void)
         for (side = -1; side <= 1; side += 2) {
             int32_t k;
             for (k = 0; k < 4; ++k) {
-                int32_t along = (k - 1) * 3;
+                /* All eight legs root on the compact thorax, never on the head.
+                   Keep the four attachment points within a 3-pixel body span. */
+                int32_t along = k - 1;
                 int32_t lx = sx + (dx * along >> 15);
                 int32_t ly = sy + (dy * along >> 15);
                 int32_t elbow_x = lx + (tx * side * (leg + k) >> 15) + (dx * (side * (k - 1)) >> 15);
@@ -1096,11 +1098,14 @@ static void vis_spiderbite(void)
                 cv_line(elbow_x, elbow_y, foot_x, foot_y, body);
             }
         }
-        cv_line(sx - (dx * 3 >> 15), sy - (dy * 3 >> 15),
-                sx + (dx * 3 >> 15), sy + (dy * 3 >> 15), body);
-        vis_ellipse(sx + (dx * 3 >> 15), sy + (dy * 3 >> 15), 4, 3, body);
-        vis_ellipse(sx - (dx * 3 >> 15), sy - (dy * 3 >> 15), 2, 2, eye);
-        cv_pset(sx - (dx * 3 >> 15), sy - (dy * 3 >> 15), C_WHITE);
+        /* Distinct abdomen behind the thorax and a small head in front.
+           The legs attach around sx (the thorax), not either body end. */
+        cv_line(sx - (dx * 4 >> 15), sy - (dy * 4 >> 15),
+                sx + (dx * 5 >> 15), sy + (dy * 5 >> 15), body);
+        vis_ellipse(sx + (dx * 5 >> 15), sy + (dy * 5 >> 15), 4, 3, body);
+        vis_ellipse(sx, sy, 3, 3, body);
+        vis_ellipse(sx - (dx * 4 >> 15), sy - (dy * 4 >> 15), 2, 2, eye);
+        cv_pset(sx - (dx * 4 >> 15), sy - (dy * 4 >> 15), C_WHITE);
     }
 }
 
