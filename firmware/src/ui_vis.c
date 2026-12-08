@@ -1501,108 +1501,64 @@ static void vis_bars3d(void)
 }
 
 
-/* HORATIO: the actual generated boot-splash image is the background.
- * Bass moves the reflected water, mids light the three masts and sail yards,
- * treble wakes the stars, and note envelopes/LFO/timbre animate local glints. */
+/* HORATIO: keep the generated boot image untouched and animate only light.
+ * Bass ripples the sea, mids sweep a soft beam through the ship, treble
+ * scintillates the sky; note envelopes, LFO and Plaits timbre colour events. */
 static void vis_horatio(void)
 {
-    static const uint8_t stars[14][2] = {
-        {12,13},{31,29},{51,9},{198,18},{222,38},{17,68},{215,78},
-        {37,91},{194,96},{229,12},{83,18},{165,28},{8,104},{232,106}
+    static const uint8_t stars[8][2] = {
+        {22,20},{55,34},{91,14},{145,24},{183,12},{218,37},{37,76},{204,83}
     };
-    static const uint8_t mast_x[3] = {78,118,158};
-    static const uint8_t mast_top[3] = {21,5,17};
-    static const uint8_t yard_y[4] = {49,70,91,112};
-    static const uint16_t tone[4] = {
-        RGB(34,224,255), RGB(255,86,202), RGB(255,188,72), RGB(238,245,255)
+    static const uint16_t hue[4] = {
+        RGB(34,224,255), RGB(255,86,202), RGB(255,188,72), C_WHITE
     };
-    uint32_t i, k, beat = vis_beat_q8();
+    uint32_t i;
     int32_t bass = vis_band_energy(0u, 7u);
-    int32_t low_mid = vis_band_energy(7u, 14u);
-    int32_t high_mid = vis_band_energy(14u, 23u);
+    int32_t mids = vis_band_energy(7u, 23u);
     int32_t treble = vis_band_energy(23u, 32u);
-    int32_t sc = vs.scale > 1600 ? vs.scale : 1600;
-    int32_t prev_y = 151;
+    int32_t level = clamp(12 + mids / 5 + vs.lvl[4] / 8, 0, 170);
 
-    /* Low frequencies drive the water reflection. The source waveform bends
-       the surface while the LFO phase gives it a slow, continuously moving ripple. */
-    for (i = 2u; i < 240u; i += 2u) {
-        int32_t sample = vis_l[(i * 2u) & (VIS_FFT - 1u)];
-        int32_t wave = sample * (2 + bass / 180) / sc;
-        int32_t lfo = (isin(vs.wph * 2u + i * 9u) * (1 + low_mid / 280) >> 15);
-        int32_t y = clamp(151 + wave + lfo, 146, 156);
-        int32_t amount = clamp(22 + bass / 5 + (wave < 0 ? -wave : wave) * 12, 0, 230);
-        uint16_t c = mix565(RGB(5,18,48), RGB(28,224,245), amount);
-        cv_line((int32_t)i - 2, prev_y, (int32_t)i, y, c);
-        if ((i & 7u) == 0u)
-            cv_pset((int32_t)i, y - 1, mix565(c, C_WHITE, amount / 2));
-        prev_y = y;
+    /* A narrow moving midrange beam lets the original sails and ship artwork
+       remain visible beneath it instead of drawing a substitute ship. */
+    if (level > 18) {
+        int32_t x = 20 + (int32_t)((vs.wph >> 3) % 200u);
+        cv_line(x, 24, x, 139, mix565(RGB(10,18,42), hue[1], level));
     }
 
-    /* Mids illuminate the real mast and yard positions in the splash artwork.
-       Each mast has its own lane; track activity and note triggers add emphasis. */
-    for (i = 0; i < 3u; ++i) {
-        int32_t lane = i == 0u ? low_mid : i == 1u ? high_mid : (low_mid + high_mid) / 2;
-        int32_t level = clamp(18 + lane / 5 + vs.lvl[i] / 5 + (int32_t)vs.flash[i] * 18, 0, 230);
-        uint16_t c = mix565(RGB(17,25,54), tone[i], level);
-        cv_line(mast_x[i], mast_top[i], mast_x[i], 128, c);
-        for (k = 0; k < 4u; ++k) {
-            int32_t y = yard_y[k] + (int32_t)((isin(vs.wph * (2u + i) + k * 97u) * (1 + lane / 350)) >> 15);
-            int32_t left = mast_x[i] - (i == 1u ? 28 : 20) + (int32_t)k * 2;
-            int32_t right = mast_x[i] + (i == 1u ? 34 : 24) + (int32_t)k * 3;
-            cv_line(left, y, right, y + 1, mix565(c, C_WHITE, level / 3));
-        }
-        if (vs.flash[i])
-            vis_ellipse(mast_x[i], mast_top[i] + 3, 2 + vs.flash[i] / 4, 2 + vs.flash[i] / 4, C_WHITE);
+    /* Bass energy bends and brightens short reflections below the hull. */
+    for (i = 0; i < 6u; ++i) {
+        int32_t phase = (int32_t)(vs.wph * 2u + i * 83u);
+        int32_t x = 18 + (int32_t)i * 35 + (int32_t)((vs.wph >> 5) % 19u);
+        int32_t y = 151 + (int32_t)i * 5 + (int32_t)((isin(phase) * (2 + bass / 90)) >> 15);
+        int32_t shine = clamp(8 + bass / 4 + vs.lvl[0] / 8, 0, 190);
+        cv_line(x, y, x + 15 + bass / 90, y, mix565(RGB(4,16,42), hue[0], shine));
     }
 
-    /* Treble and upper harmonics make the original star field scintillate. */
-    for (i = 0; i < 14u; ++i) {
-        int32_t x = stars[i][0], y = stars[i][1];
-        uint32_t phase = beat / 8u + i * 13u + vs.wph / 5u;
-        int32_t level = clamp(12 + treble / 4 + high_mid / 9, 0, 220);
-        if (((phase + (i * 7u)) & 15u) < (uint32_t)(2 + level / 32)) {
-            uint16_t c = mix565(RGB(30,45,80), tone[(i + treble / 180u) & 3u], level);
-            cv_pset(x, y, c);
-            cv_line(x - 2, y, x + 2, y, mix565(c, C_WHITE, level / 2));
-            if (treble > 250)
-                cv_line(x, y - 2, x, y + 2, c);
+    /* Treble wakes tiny points in the original sky. */
+    for (i = 0; i < 8u; ++i) {
+        uint32_t phase = vs.wph / 4u + i * 17u;
+        if ((phase & 31u) < (uint32_t)(1 + clamp(treble / 70, 0, 8))) {
+            int32_t x = stars[i][0], y = stars[i][1];
+            cv_pset(x, y, mix565(RGB(24,36,68), C_WHITE, clamp(treble / 2, 0, 230)));
         }
     }
 
-    /* Each note is a local event in the ship scene, not a generic global flash.
-       Pitch selects its position, envelope its size/fade, LFO its drift and
-       the captured Plaits timbre its colour. */
+    /* Triggered notes stay local: pitch sets position, envelope sets size,
+       LFO adds drift, and the captured Plaits timbre selects the hue. */
     for (i = 0; i < VIS_FIREWORKS; ++i) {
         const vis_firework_t *f = &vis_fw_groups[i];
         if (f->live) {
             int32_t strength = vis_note_strength(f);
             int32_t drift = (int32_t)((isin(vs.wph * 3u + f->age * 23u) * f->modulation) >> 15);
-            int32_t x = clamp((int32_t)f->x + drift / 18, 4, 235);
-            int32_t y = clamp((int32_t)f->y + drift / 24, 18, 150);
-            int32_t radius = 2 + f->envelope / 58u;
-            uint32_t colour = ((uint32_t)f->spectral + f->model * 19u) >> 6;
-            uint16_t c = mix565(RGB(12,20,48), tone[colour & 3u], clamp(strength, 0, 255));
-            if (strength > 8) {
-                vis_circle(x, y, radius, c);
-                if (f->age < 4u) {
-                    cv_line(x - radius - 2, y, x + radius + 2, y, C_WHITE);
-                    cv_line(x, y - radius - 2, x, y + radius + 2, c);
-                }
-                cv_pset(x, y, mix565(c, C_WHITE, f->envelope));
+            int32_t x = clamp((int32_t)f->x + drift / 24, 2, 237);
+            int32_t y = clamp((int32_t)f->y + drift / 32, 2, 237);
+            uint16_t c = mix565(RGB(8,16,40), hue[((uint32_t)f->spectral / 64u + f->model) & 3u], clamp(strength, 0, 230));
+            if (strength > 10) {
+                cv_pset(x, y, c);
+                if (f->envelope > 80u)
+                    cv_line(x - 2, y, x + 2, y, c);
             }
         }
-    }
-
-    /* A low-frequency hull reflection and a small master pulse tie the scene
-       together without covering the ship or its HORATIO wordmark. */
-    if (bass > 30) {
-        int32_t glow = clamp(18 + bass / 5, 18, 180);
-        cv_line(42, 151, 198, 151, mix565(RGB(4,18,45), RGB(22,190,235), glow));
-    }
-    if (vs.lvl[4] > 40) {
-        int32_t glow = clamp(vs.lvl[4] / 8, 8, 110);
-        vis_ellipse(120, 184, 12 + glow / 18, 1, mix565(RGB(8,20,48), tone[0], glow));
     }
 }
 
