@@ -364,106 +364,170 @@ def synthwave_splash():
                   (18,162,30),(72,169,26),(177,165,34),(121,180,28)]:
         d.line((x,y,x+w,y), fill=pal[14] if y < 150 else pal[2], width=1)
 
-    # Three-masted square-rigged frigate. Fine rigging is laid in first.
-    # The central mast is tallest; fore and mizzen masts step down.
+    # HMS Victory-inspired first-rate ship of the line, broadside view.
+    # Stern is left, bow is right. All yards cross their own masts; shrouds
+    # terminate at the chain plates; stays run from mastheads to the hull.
+    # The three gun decks, raised quarterdeck/forecastle and deep tumblehome
+    # make the silhouette read as a real 18th-century battleship.
     mast = pal[11]
-    d.line((116,20,116,127), fill=mast, width=2)
-    d.line((78,43,78,123), fill=mast, width=2)
-    d.line((153,34,153,121), fill=mast, width=2)
-    # Topmasts and spars.
-    d.line((116,20,116,11), fill=pal[10], width=1)
-    d.line((78,43,78,31), fill=pal[10], width=1)
-    d.line((153,34,153,23), fill=pal[10], width=1)
-    for x,y,x0,x1 in [(116,39,91,140),(116,61,83,151),(116,83,73,161),
-                      (116,103,65,170),(78,60,60,99),(78,82,54,104),
-                      (153,54,133,174),(153,77,126,181),(153,98,120,187)]:
-        d.line((x0,y,x1,y), fill=pal[11], width=2)
-        d.line((x0,y-1,x1,y-1), fill=pal[10], width=1)
-    # Standing rigging and stays form a readable web around the masts.
-    for coords in [(116,12,43,127),(116,12,196,124),(78,31,48,127),
-                   (78,31,119,128),(153,23,111,127),(153,23,199,124),
-                   (116,25,60,123),(116,25,177,123),(78,44,116,126),
-                   (153,35,116,126)]:
-        d.line(coords, fill=pal[10], width=1)
-    # Ratlines on the shrouds.
-    for y in range(61,119,8):
-        d.line((49,y,78,y-17), fill=pal[4], width=1)
-        d.line((153,y-17,184,y), fill=pal[4], width=1)
+    # Keel-to-deck mast positions: mizzen, main, fore.
+    mast_x = (78, 118, 158)
+    mast_top = (34, 14, 29)
+    mast_foot = (127, 130, 126)
+    for x, top, foot in zip(mast_x, mast_top, mast_foot):
+        d.line((x, foot, x, top), fill=mast, width=3)
+        d.line((x-1, foot, x-1, top+4), fill=pal[10], width=1)
+        # Topmast and royal mast are continuous extensions of each lower mast.
+        d.line((x, top+10, x, max(5, top-13)), fill=pal[10], width=1)
+        d.line((x-2, max(5, top-13), x+2, max(5, top-13)), fill=pal[10], width=1)
 
-    # Canvas sails: broad square sails with curved bellies, shaded leeward
-    # edges, seams and reef bands. Each panel is a separate piece of cloth.
-    sails = [
-        ([(116,24),(123,26),(132,31),(138,39),(139,47),(126,45),(116,41)], pal[3]),
-        ([(79,47),(88,48),(101,52),(112,58),(116,66),(101,64),(88,60),(79,55)], pal[4]),
-        ([(117,43),(129,46),(141,52),(151,60),(154,69),(140,68),(128,63),(117,56)], pal[3]),
-        ([(78,66),(90,68),(103,73),(114,81),(117,90),(102,87),(89,82),(78,75)], pal[4]),
-        ([(117,67),(132,71),(146,78),(158,87),(163,97),(147,95),(132,89),(118,81)], pal[3]),
-        ([(77,89),(91,92),(105,98),(114,106),(116,114),(101,111),(87,105),(77,98)], pal[4]),
-        ([(116,91),(132,96),(149,103),(166,111),(176,119),(157,117),(138,112),(117,105)], pal[3]),
-    ]
-    for poly,col in sails:
-        d.polygon(poly, fill=col, outline=pal[6])
-    # Cloth shadow at the leeches and warm folds toward the sunset.
+    # Bowsprit, jib boom and their stays all meet the foremast and stem.
+    d.line((158, 91, 211, 65), fill=pal[10], width=2)
+    d.line((158, 91, 215, 73), fill=pal[11], width=1)
+    d.line((194, 74, 225, 58), fill=pal[10], width=1)
+    d.line((211, 65, 225, 58), fill=pal[11], width=1)
+    # Standing stays: masthead-to-bow, masthead-to-stern, and inter-mast.
     for coords in [
-        [(137,39),(133,44),(126,45)],[(112,58),(108,64),(101,64)],
-        [(151,60),(148,67),(140,68)],[(114,81),(110,88),(102,87)],
-        [(159,87),(155,94),(147,95)],[(114,106),(110,112),(101,111)],
-        [(174,119),(165,118),(157,117)]
+        (78, 21, 42, 126), (78, 21, 116, 128),
+        (118, 5, 43, 126), (118, 5, 202, 119),
+        (158, 17, 116, 128), (158, 17, 202, 119),
+        (158, 17, 211, 65), (118, 5, 211, 65),
+        (78, 21, 158, 126)
     ]:
-        d.line(coords, fill=pal[5], width=2)
-    # Panel seams and reefing lines.
-    for coords in [(121,28,124,43),(130,49,138,65),(137,73,149,91),
-                  (86,51,91,61),(86,70,96,84),(85,94,99,108),
-                  (80,57,113,66),(119,59,151,72),(80,78,114,91),
-                  (119,84,160,101),(80,101,113,114)]:
+        d.line(coords, fill=pal[10], width=1)
+
+    # Square yards: each yard is centred on and physically touches its mast.
+    yards = [
+        (78, 49, 57, 99), (78, 70, 49, 108), (78, 91, 45, 112),
+        (118, 30, 89, 147), (118, 53, 78, 158),
+        (118, 77, 69, 168), (118, 101, 63, 176),
+        (158, 45, 137, 179), (158, 67, 128, 187),
+        (158, 89, 121, 193)
+    ]
+    for x, y, left, right in yards:
+        d.line((left, y, right, y), fill=pal[11], width=2)
+        d.line((left, y-1, right, y-1), fill=pal[10], width=1)
+        d.point((x, y), fill=pal[10])
+
+    # Ratline shrouds descend to the chain plates on the outer hull.
+    for mast_index, (x, top, foot) in enumerate(zip(mast_x, mast_top, mast_foot)):
+        left = x - (22 if mast_index != 1 else 27)
+        right = x + (22 if mast_index != 1 else 27)
+        d.line((x, top+8, left, foot), fill=pal[10], width=1)
+        d.line((x, top+8, right, foot), fill=pal[10], width=1)
+        for y in range(top+20, foot-2, 7):
+            t = (y-(top+8)) / max(1, foot-(top+8))
+            lx = int(x + (left-x)*t)
+            rx = int(x + (right-x)*t)
+            d.line((lx, y, rx, y), fill=pal[4], width=1)
+
+    # Three tiers of square sails on all three masts. Panels are filled cloth,
+    # with curved-looking stepped leeches, seams and reef bands—not outline-only triangles.
+    sails = [
+        # mizzen (aft)
+        ([(78,51),(83,52),(92,57),(98,65),(98,70),(88,68),(78,64)], pal[4]),
+        ([(78,72),(87,74),(98,80),(106,88),(106,94),(91,90),(78,84)], pal[3]),
+        ([(78,93),(89,96),(101,103),(109,112),(109,118),(91,113),(78,106)], pal[4]),
+        # main (largest)
+        ([(118,32),(128,34),(140,40),(147,49),(147,55),(132,52),(118,46)], pal[4]),
+        ([(118,55),(132,58),(146,65),(157,75),(158,82),(139,77),(118,68)], pal[3]),
+        ([(118,79),(135,83),(151,92),(166,103),(168,111),(146,105),(118,93)], pal[4]),
+        ([(118,103),(137,108),(155,117),(173,127),(176,133),(151,129),(118,117)], pal[3]),
+        # fore (forward)
+        ([(158,47),(167,49),(177,55),(183,63),(183,69),(169,66),(158,60)], pal[4]),
+        ([(158,69),(170,73),(182,80),(190,89),(191,96),(174,91),(158,82)], pal[3]),
+        ([(158,91),(172,96),(186,104),(197,114),(198,120),(179,116),(158,105)], pal[4]),
+    ]
+    for poly, col in sails:
+        d.polygon(poly, fill=col, outline=pal[6])
+
+    # Yard edges, panel seams and reef bands meet the mast at their centre.
+    for x, y, left, right in yards:
+        d.line((left+2, y, x, y+1, right-2, y), fill=pal[5], width=1)
+    for coords in [
+        (83,53,85,66),(91,57,94,69),(80,75,85,86),(91,79,98,91),
+        (81,97,88,111),(94,102,103,115),
+        (122,35,126,50),(132,39,139,54),(121,59,130,74),(137,66,148,81),
+        (121,84,133,101),(142,93,158,109),(122,108,137,124),(146,119,164,133),
+        (162,50,166,65),(174,57,181,72),(161,73,171,89),(178,83,188,98),
+        (161,96,173,113),(182,107,194,120)
+    ]:
         d.line(coords, fill=pal[7], width=1)
-    for coords in [(80,58,114,67),(118,58,152,72),(79,79,115,92),
-                   (118,84,161,101),(78,101,115,115)]:
+    # Short reef bands are parallel to their yards and stop at the sail edges.
+    for coords in [
+        (79,62,97,69),(79,82,105,94),(79,104,108,117),
+        (119,44,146,55),(119,65,157,82),(119,90,167,111),(119,114,175,133),
+        (159,59,182,70),(159,80,190,97),(159,103,197,121)
+    ]:
         d.line(coords, fill=pal[11], width=1)
 
-    # A few exposed spars and pennants break the silhouette.
-    d.line((116,11,121,8,126,10), fill=pal[10], width=1)
-    d.line((78,31,83,28,88,30), fill=pal[10], width=1)
-    d.line((153,23,158,20,163,22), fill=pal[10], width=1)
-    d.polygon([(116,11),(124,13),(116,15)], fill=pal[5])
+    # Hull construction: raised quarterdeck aft, forecastle forward, three
+    # gun-deck strakes, pronounced tumblehome and a continuous keel.
+    hull = [(32,119),(39,112),(51,108),(66,108),(78,111),(101,111),
+            (124,110),(147,108),(169,105),(188,101),(202,99),(210,103),
+            (204,116),(195,128),(181,137),(160,144),(136,148),
+            (110,148),(84,144),(62,138),(45,130),(36,124)]
+    d.polygon(hull, fill=pal[12], outline=pal[6])
+    # Upper bulwark and the broad, curved gun-deck side.
+    d.polygon([(38,116),(51,112),(68,112),(84,115),(108,115),(133,113),
+               (158,111),(181,107),(202,102),(202,114),(192,125),
+               (178,133),(157,139),(134,143),(109,143),(84,139),
+               (62,133),(45,125)], fill=pal[11])
+    # Lower wale and keel shadow follow the same continuous hull curve.
+    d.polygon([(45,126),(64,133),(86,139),(110,143),(135,144),(159,139),
+               (180,132),(193,124),(184,136),(164,144),(139,150),
+               (111,151),(84,147),(61,140)], fill=pal[12])
+    d.line((37,116,52,112,69,112,85,115,109,115,134,113,159,111,183,107,202,102),
+           fill=pal[9], width=2)
+    d.line((46,126,66,133,88,139,112,143,136,143,159,138,180,130,194,120),
+           fill=pal[5], width=1)
+    d.line((61,141,86,148,111,151,139,150,164,144), fill=pal[1], width=2)
 
-    # Bowsprit and the long, low wooden hull, with a raised stern and bow.
-    d.line((158,111,205,88), fill=pal[10], width=2)
-    d.line((158,112,202,94), fill=pal[11], width=1)
-    d.polygon([(34,119),(45,115),(67,113),(96,113),(124,111),(151,108),
-               (177,105),(195,101),(202,105),(194,120),(181,131),
-               (160,138),(131,142),(101,141),(75,137),(54,130),(40,124)],
-              fill=pal[12], outline=pal[11])
-    # Lit upper strake and shaded lower hull give the ship a rounded profile.
-    d.polygon([(43,119),(69,117),(99,117),(128,114),(158,111),(192,105),
-               (185,120),(173,130),(154,135),(128,138),(101,136),(75,132),
-               (54,126)], fill=pal[11])
-    d.polygon([(50,124),(81,128),(112,130),(144,128),(173,121),(185,116),
-               (173,131),(154,136),(128,139),(101,137),(75,133),(56,128)],
-              fill=pal[12])
-    d.line((42,118,76,116,111,115,147,111,190,104), fill=pal[9], width=2)
-    d.line((54,127,86,132,119,134,151,130,177,120), fill=pal[5], width=1)
-    # Gun deck ports, regularly spaced along the broadside.
-    for x in (66,79,92,105,118,131,144,157,170):
-        y = 120 - max(0,x-130)//5
-        d.rectangle((x,y,x+4,y+3), fill=pal[0], outline=pal[6])
-        d.point((x+1,y), fill=pal[8])
-    # Quarter gallery, deckhouses, rail and lanterns.
-    d.polygon([(171,105),(184,103),(195,101),(192,114),(182,119),(171,116)],
-              fill=pal[1], outline=pal[7])
-    d.line((172,104,190,101), fill=pal[9], width=2)
-    for x in (177,183,188):
-        d.rectangle((x,107,x+2,110), fill=pal[8])
-    d.rectangle((105,108,119,113), fill=pal[1], outline=pal[6])
-    d.rectangle((123,108,135,112), fill=pal[1], outline=pal[6])
-    d.line((51,114,62,109,83,109,94,113), fill=pal[10], width=1)
-    # Stern flag and tiny figurehead.
-    d.line((193,103,198,95), fill=pal[10], width=1)
-    d.polygon([(198,95),(206,97),(198,100)], fill=pal[6])
-    d.line((34,119,27,116,23,117), fill=pal[9], width=1)
-    # Keel shadow and rudder.
-    d.line((62,136,98,143,133,143,160,137), fill=pal[1], width=2)
-    d.line((163,132,166,142,162,145), fill=pal[11], width=2)
+    # Three gun decks: ports follow the curvature of each strake and align
+    # vertically in believable gun stations. Dark openings, brass lids and muzzles.
+    gun_x = (69,82,95,108,121,134,147,160,173,185)
+    for row, base_y in enumerate((116,124,132)):
+        for x in gun_x:
+            y = base_y + (1 if x < 82 else 0) + (1 if x > 169 else 0)
+            d.rectangle((x,y,x+4,y+3), fill=pal[0], outline=pal[6])
+            d.line((x+1,y+1,x+3,y+1), fill=pal[10], width=1)
+            d.point((x+4,y+2), fill=pal[8])
+    # Port lids and gun-deck rails remain parallel to the hull.
+    d.line((57,120,83,123,111,124,140,122,169,118,190,113), fill=pal[7], width=1)
+    d.line((55,128,83,135,111,138,140,137,168,131,188,123), fill=pal[5], width=1)
+
+    # Stern: square transom, quarter galleries, windows and stern lanterns.
+    d.polygon([(32,111),(35,103),(43,99),(56,101),(59,111),(49,116),(37,116)],
+              fill=pal[3], outline=pal[7])
+    d.rectangle((37,105,42,110), fill=pal[10], outline=pal[6])
+    d.rectangle((45,104,50,110), fill=pal[10], outline=pal[6])
+    d.rectangle((52,106,56,111), fill=pal[10], outline=pal[6])
+    d.line((34,101,55,99,61,105), fill=pal[9], width=2)
+    d.line((34,112,34,124), fill=pal[10], width=1)
+    d.rectangle((29,105,32,111), fill=pal[8], outline=pal[10])
+    # Quarterdeck rail and aft deck fittings.
+    d.line((43,99,63,103,78,108), fill=pal[10], width=1)
+    d.line((47,96,62,99,76,104), fill=pal[5], width=1)
+
+    # Forecastle, beakhead, figurehead and bow rails.
+    d.polygon([(183,101),(197,96),(207,98),(211,104),(202,109),(187,109)],
+              fill=pal[4], outline=pal[7])
+    d.line((185,100,203,96,211,101), fill=pal[9], width=2)
+    d.line((202,101,215,89,225,83), fill=pal[10], width=2)
+    d.line((204,103,216,96,226,92), fill=pal[11], width=1)
+    d.polygon([(224,82),(229,79),(227,87),(223,88)], fill=pal[9])
+    d.line((208,104,215,105,221,101), fill=pal[10], width=1)
+    # Chain plates visibly anchor each shroud to the hull, directly below masts.
+    for x in mast_x:
+        d.line((x-4,132,x-7,139), fill=pal[10], width=1)
+        d.line((x+4,132,x+7,139), fill=pal[10], width=1)
+    # Sternpost, rudder and continuous keel complete the ship's structure.
+    d.line((33,119,30,136,34,140), fill=pal[10], width=2)
+    d.line((33,139,60,146,88,152,115,155,141,153,164,147), fill=pal[11], width=2)
+    # Deck-level gunwale and the three mast partners meet the deck.
+    d.line((61,109,85,111,110,111,135,109,160,107,184,103), fill=pal[10], width=1)
+    for x, y in zip(mast_x, (109,111,107)):
+        d.rectangle((x-2,y-2,x+2,y+2), fill=pal[9], outline=pal[11])
 
     # Natural foam at the bow and stern; highlights are broken, not neon.
     d.polygon([(27,139),(43,135),(58,137),(73,134),(91,139),(108,136),
