@@ -312,7 +312,7 @@ static void vis_update(void)
         }
         break;
     }
-    case 3: {                                       /* Lissajous: L-R across, L+R up; three frames kept */
+    case 4: {                                       /* Lissajous: L-R across, L+R up; three frames kept */
         int32_t m = 1;
         uint8_t (*p)[2];
         for (i = 0; i < VIS_FFT; i += 2u) {
@@ -332,7 +332,7 @@ static void vis_update(void)
         }
         break;
     }
-    case 4:                                         /* VU: fall 3 % a frame, peaks held a second */
+    case 5:                                         /* VU: fall 3 % a frame, peaks held a second */
         for (i = 0; i < 5u; i++) {
             int32_t v = vs.lvl[i];
             vs.vu[i] = (int16_t)(v > vs.vu[i] - 30 ? v : vs.vu[i] - 30);
@@ -344,7 +344,7 @@ static void vis_update(void)
             }
         }
         break;
-    case 11:                                        /* SLOOP: the sail's bands and the dial fall slowly */
+    case 12:                                        /* SLOOP: the sail's bands and the dial fall slowly */
         for (i = 0; i < 5u; i++)
             vs.vu[i] = (int16_t)(vs.lvl[i] > vs.vu[i] - 30 ? vs.lvl[i] : vs.vu[i] - 30);
         break;
