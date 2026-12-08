@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - plaits-development
+      - horatio-splash-visualizer
 
 permissions:
   contents: read
