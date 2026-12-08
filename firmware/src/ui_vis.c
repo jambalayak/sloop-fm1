@@ -8,9 +8,9 @@
  * right, as if MASTER were all the way up: the picture does not follow the volume knob, even at 0), the tracks' peaks (fx.c / drums.c, as the TRACKS meters read them), the notes that started
  * (voice.c vis_hit) and the transport clock. Everything is drawn in the main loop, every other frame, in two
  * bands of 120 rows (the canvas holds 120): no cost to the audio. */
-#define VIS_N 3u
+#define VIS_N 4u
 extern void vis_event_reset(void);
-static const char *const VIS_NAME[VIS_N] = {"SPIDERBITE", "ALCHEMY MIX", "FIREWORKS"};
+static const char *const VIS_NAME[VIS_N] = {"SPIDERBITE", "ALCHEMY MIX", "FIREWORKS", "BARS"};
 /* vis_on, vis_shown_last, vis_name_t: ui_draw.c; vis_style: panel.c (kept with the settings) */
 #define VIS_FFT 512u
 #define VIS_SG_W 48u                                /* spectrogram: 48 columns of 5 px, 72 rows of 3 px */
@@ -21,6 +21,8 @@ static int16_t vis_re[VIS_FFT] __attribute__((section(".pool"))), vis_im[VIS_FFT
 #define vis_r (main_scratch.vis[1])
 _Static_assert(sizeof main_scratch.vis[0] == VIS_FFT * sizeof(int16_t), "the scratch holds the snapshot");
 static uint8_t vis_sg[VIS_SG_H][VIS_SG_W] __attribute__((section(".pool")));
+/* Bars: 24 recent spectra, oldest at the horizon. */
+static uint8_t vis_bars_hist[24][32] __attribute__((section(".pool")));
 static uint8_t vis_lj[3][256][2];                   /* Lissajous: the last three frames' points */
 static struct {
     int32_t scale, ljscale, peak;                   /* auto-scales (smoothed peaks), this frame's peak */
@@ -284,11 +286,11 @@ static void vis_update(void)
         vs.scale += (target - vs.scale) / 5;
     }
     switch (vis_style) {
-    case 0: case 1: case 2: {
+    case 0: case 1: case 2: case 3: {
         int16_t b[32];
         vis_fft();
         vis_bands(b);
-        if (vis_style == 1) {                       /* ALCHEMY MIX: peak-hold bands */
+        if (vis_style == 1 || vis_style == 3) {    /* ALCHEMY MIX / BARS: held spectral peaks */
             for (i = 0; i < 32u; i++) {
                 int32_t bar = vs.bar[i] - vs.bar[i] * 18 / 100;
                 vs.bar[i] = (int16_t)(b[i] > bar ? b[i] : bar);
@@ -303,6 +305,10 @@ static void vis_update(void)
         } else {                                      /* SPIDERBITE / FIREWORKS: smoothed FFT bands */
             for (i = 0; i < 32u; i++)
                 vs.bar[i] = (int16_t)((vs.bar[i] * 2 + b[i]) / 3);
+        }
+        if (vis_style == 3) {
+            memmove(&vis_bars_hist[1][0], &vis_bars_hist[0][0], 23u * 32u);
+            for (i = 0; i < 32u; i++) vis_bars_hist[0][i] = (uint8_t)(vs.bar[i] >> 2);
         }
         break;
     }
@@ -1438,6 +1444,64 @@ static void vis_fireworks(void)
     cv_rect(0, 238, 240, 2, RGB(5, 10, 23));
 }
 
+/* BARS: a perspective spectrum wall with falling peak caps and scrolling history. */
+static uint16_t vis_bar_colour(uint32_t band, uint32_t depth)
+{
+    static const uint16_t C[6] = {
+        RGB(28, 80, 255), RGB(0, 190, 255), RGB(0, 235, 180),
+        RGB(130, 245, 70), RGB(255, 205, 40), RGB(255, 90, 45)
+    };
+    uint16_t c = C[band * 6u / 32u];
+    return mix565(C_BLACK, c, (int32_t)(depth ? 70u + (24u - depth) * 7u : 256u));
+}
+static void vis_bars3d(void)
+{
+    uint32_t z, k;
+    cv_rect(0, 0, 240, 240, RGB(2, 4, 18));
+    /* Receding floor grid. */
+    for (z = 0; z < 8u; z++) {
+        int32_t y = 70 + (int32_t)z * (int32_t)z * 2;
+        cv_line(0, y, 239, y, RGB(9, 19, 43));
+    }
+    for (k = 0; k <= 32u; k++) {
+        int32_t x = 120 + ((int32_t)k - 16) * 7;
+        cv_line(120, 62, x, 232, RGB(8, 17, 39));
+    }
+    /* Older spectral frames shrink and dim as they travel towards the horizon. */
+    for (z = 23u; z > 0u; z--) {
+        int32_t base = 218 - (int32_t)z * 6;
+        int32_t step = 6 + (int32_t)(23u - z) / 5;
+        for (k = 0; k < 32u; k++) {
+            int32_t h = (int32_t)vis_bars_hist[z][k] * (24 - (int32_t)z) / 255 / 2;
+            int32_t x = 120 + ((int32_t)k - 16) * step;
+            int32_t w = step > 3 ? step - 2 : 2;
+            uint16_t c = vis_bar_colour(k, z);
+            if (h > 0) {
+                cv_rect(x, base - h, w, h, c);
+                cv_line(x, base - h, x + w, base - h, mix565(c, C_WHITE, 72));
+            }
+        }
+    }
+    /* Live bars in the foreground, with shaded sides and smoothly falling white caps. */
+    for (k = 0; k < 32u; k++) {
+        int32_t x = 8 + (int32_t)k * 7;
+        int32_t h = vs.bar[k] * 142 / 1000;
+        int32_t cap = vs.cap[k] * 142 / 1000;
+        uint16_t c = vis_bar_colour(k, 0);
+        if (h > 0) {
+            cv_rect(x, 218 - h, 5, h, c);
+            cv_line(x, 218 - h, x + 4, 218 - h, C_WHITE);
+            cv_line(x + 5, 218 - h + 2, x + 5, 217, mix565(c, C_BLACK, 110));
+        }
+        if (cap > h) {
+            cv_rect(x, 218 - cap - 1, 5, 2, C_WHITE);
+            cv_rect(x + 1, 218 - cap + 1, 3, 1, RGB(100, 210, 255));
+        }
+    }
+    cv_line(0, 72, 239, 72, RGB(20, 65, 110));
+    cv_line(0, 219, 239, 219, RGB(24, 64, 100));
+}
+
 /* the visualiser, every other frame: the update, then both bands */
 static void vis_draw(void)
 {
@@ -1456,7 +1520,8 @@ static void vis_draw(void)
         switch (vis_style % VIS_N) {
         case 0: vis_spiderbite(); break;
         case 1: vis_alchemy(); break;
-        default: vis_fireworks(); break;
+        case 2: vis_fireworks(); break;
+        default: vis_bars3d(); break;
         }
         if (!pass && (vis_name_t || ui.msg_t)) {    /* the style's name a second (or a message) */
             char n[8];
@@ -1465,7 +1530,7 @@ static void vis_draw(void)
             cv_text(120 - text_w(&FONT_S, s) / 2, 2, &FONT_S, s, C_WHITE);
             if (!ui.msg_t) {
                 fmt_int(n, (int32_t)(vis_style % VIS_N) + 1);
-                str_cpy(n + str_len(n), "/3", 3);
+                str_cpy(n + str_len(n), "/4", 3);
                 cv_text(4, 2, &FONT_S, n, C_DIM);
             }
         }
