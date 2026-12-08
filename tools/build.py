@@ -368,7 +368,7 @@ def check(img, syms, dis, rt):
                 insn_addr = int(mm.group(1), 16)
                 symbols = []
                 for symbol_line in syms.splitlines():
-                    sm = re.match(r"^([0-9a-f]+)\\s+\\S+\\s+(\\.text\\S*)\\s+([0-9a-f]+)\\s+(.+)$", symbol_line)
+                    sm = re.match(r"^([0-9a-f]+)\s+\S+\s+(\.text\S*)\s+([0-9a-f]+)\s+(.+)$", symbol_line)
                     if sm:
                         addr = int(sm.group(1), 16)
                         if addr <= insn_addr:
