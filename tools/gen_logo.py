@@ -405,51 +405,96 @@ def synthwave_splash():
         d.point((x0,y), fill=pal[11])
         d.point((x1,y), fill=pal[11])
 
-    # Broad dark sails with curved, stepped edges and blue-violet highlights.
+    # Full, wind-filled canvas: curved leeches, belly-shaped cloth panels,
+    # lit folds on the sunset side and deep blue-violet shadow on the lee side.
     ink = pal[0]
-    d.polygon([(121,22),(136,28),(140,44),(120,40)], fill=ink, outline=pal[7])
-    d.polygon([(93,42),(120,47),(130,64),(91,59)], fill=ink, outline=pal[7])
-    d.polygon([(121,43),(151,54),(160,78),(119,67)], fill=ink, outline=pal[7])
-    d.polygon([(91,63),(119,70),(126,91),(88,84)], fill=ink, outline=pal[6])
-    d.polygon([(121,68),(158,82),(173,106),(116,93)], fill=ink, outline=pal[7])
-    d.polygon([(89,86),(116,94),(119,111),(80,105)], fill=ink, outline=pal[6])
-    d.polygon([(119,94),(169,107),(182,116),(115,113)], fill=ink, outline=pal[7])
-    # Sail folds and blue edge light.
-    for coords in [(125,27,130,42),(126,49,143,71),(130,73,151,96),
-                   (97,47,103,61),(96,68,108,86),(91,91,105,106)]:
-        d.line(coords, fill=pal[4], width=1)
-    d.line((120,14,120,116), fill=pal[7], width=1)
+    sail_shapes = [
+        [(120,22),(126,23),(134,27),(139,36),(140,44),(132,43),(124,40),(120,36)],
+        [(92,42),(100,43),(111,46),(121,50),(128,58),(130,64),(119,62),(108,59),(99,56),(92,51)],
+        [(121,43),(131,45),(143,49),(153,57),(159,68),(161,78),(150,75),(139,71),(129,66),(122,57)],
+        [(90,63),(98,65),(108,69),(119,75),(125,84),(126,91),(115,89),(104,85),(95,80),(89,73)],
+        [(121,68),(133,71),(146,77),(159,86),(169,97),(174,106),(160,103),(147,99),(134,93),(124,84)],
+        [(88,86),(97,88),(107,93),(115,100),(119,108),(119,112),(107,109),(97,105),(89,98)],
+        [(119,94),(132,97),(147,102),(163,108),(176,113),(184,117),(165,117),(148,115),(132,112),(120,106)]
+    ]
+    for shape in sail_shapes:
+        d.polygon(shape, fill=ink, outline=pal[7])
+    # Sun-facing cloth edges and broad shaded folds, individually following each sail.
+    d.line([(121,23),(130,28),(137,36),(140,44)], fill=pal[5], width=2)
+    d.line([(94,43),(108,48),(120,55),(129,63)], fill=pal[4], width=2)
+    d.line([(123,45),(140,53),(153,65),(160,78)], fill=pal[5], width=2)
+    d.line([(92,65),(106,73),(119,83),(125,91)], fill=pal[4], width=2)
+    d.line([(123,70),(142,81),(160,96),(173,106)], fill=pal[5], width=2)
+    d.line([(90,88),(104,97),(116,107),(119,112)], fill=pal[4], width=2)
+    d.line([(121,96),(143,106),(166,114),(184,117)], fill=pal[5], width=2)
+    # Fine cloth seams, reinforced hems and horizontal reef bands.
+    for coords in [(125,26,127,40),(130,48,139,68),(137,72,153,96),
+                   (99,48,104,58),(99,69,109,85),(96,91,108,106),
+                   (97,54,126,61),(124,61,157,74),(94,77,124,88),
+                   (125,87,169,103)]:
+        d.line(coords, fill=pal[3], width=1)
+    # Shrouds and ratlines read as a fine rope ladder between deck and mast.
+    for x in (52,57,62,67,72,77,82,87):
+        y0 = 48 + (x-52)//2
+        d.line((x, y0, 48+(x-52)//2, 117), fill=pal[5], width=1)
+    for y in (65,73,81,89,97,105,113):
+        d.line((48,y,88,y-15), fill=pal[4], width=1)
+    d.line((120,14,120,116), fill=pal[7], width=2)
 
-    # Bow, bowsprit and dark wooden hull with a clear raised stern.
-    d.line((151,108,198,82), fill=pal[7], width=2)
+    # Bowsprit and a more substantial wooden frigate hull with curved sheer,
+    # raised sterncastle, layered gun deck, rail, and copper-lit waterline.
+    d.line((151,108,199,81), fill=pal[7], width=2)
     d.line((151,108,194,89), fill=pal[5], width=1)
-    d.polygon([(39,117),(53,111),(101,109),(150,106),(193,99),
-               (184,119),(166,131),(139,136),(78,134),(53,127)],
+    d.line((151,108,199,81), fill=pal[6], width=1)
+    d.polygon([(37,116),(43,113),(55,111),(81,110),(111,109),(143,106),
+               (174,102),(193,99),(190,109),(184,120),(172,128),
+               (153,133),(126,136),(96,136),(72,133),(54,127),(43,122)],
               fill=pal[0], outline=pal[7])
-    d.polygon([(47,118),(105,114),(185,103),(176,119),(158,128),
-               (86,130),(58,125)], fill=pal[2])
-    d.line((44,116,190,101), fill=pal[8], width=2)
-    d.line((55,125,163,122), fill=pal[5], width=1)
-    # Gunports and warm deck lights.
-    for x in (69,83,97,111,125,139,153):
-        d.rectangle((x,119,x+4,122), fill=pal[0])
-        d.point((x+1,118), fill=pal[9])
-    d.line((55,112,67,106,83,107), fill=pal[7], width=1)
-    d.rectangle((169,102,181,108), fill=pal[2])
-    d.point((177,103), fill=pal[11])
+    d.polygon([(43,117),(65,115),(96,114),(128,111),(159,107),(187,102),
+               (181,116),(169,125),(151,130),(124,132),(93,131),(66,127),
+               (51,123)], fill=pal[2])
+    # Warm planking highlights and the gun-deck rail.
+    d.line((42,116,82,114,122,111,160,107,190,101), fill=pal[8], width=2)
+    d.line((49,121,81,125,116,127,151,124,177,116), fill=pal[5], width=1)
+    d.line((55,126,87,132,122,134,153,130), fill=pal[4], width=1)
+    # Individual gunports, inset shadow and tiny brass rim glints.
+    for x in (65,78,91,104,117,130,143,156,169):
+        y = 119 - max(0, x-130)//5
+        d.rectangle((x,y,x+4,y+3), fill=pal[0], outline=pal[4])
+        d.point((x+1,y), fill=pal[9])
+    # Stern gallery, quarter windows, deckhouse and forecastle.
+    d.polygon([(169,103),(181,101),(190,99),(188,111),(180,115),(170,113)],
+              fill=pal[1], outline=pal[8])
+    for x in (175,180,185):
+        d.rectangle((x,105,x+1,107), fill=pal[10])
+    d.line((53,111,65,105,83,106,91,110), fill=pal[7], width=1)
+    d.rectangle((106,105,119,110), fill=pal[1], outline=pal[5])
+    d.point((112,106), fill=pal[10])
+    # Bow figurehead and a thin keel shadow.
+    d.line((190,105,196,101,200,99), fill=pal[8], width=2)
+    d.line((60,132,99,139,139,138,164,132), fill=pal[3], width=1)
 
     # Bright cyan explosion of bow spray and a broken foamy wake.
     d.polygon([(34,136),(49,132),(63,135),(77,131),(91,137),(105,132),
                (119,139),(136,132),(151,137),(169,131),(190,134),
                (178,143),(158,141),(140,146),(119,142),(99,146),
                (79,141),(57,145),(42,141)], fill=pal[13])
-    d.line((39,136,58,137,75,134,94,140,111,137,129,141,148,136,170,139,185,135),
-           fill=pal[14], width=2)
-    d.line((49,140,68,141,84,138), fill=pal[15], width=1)
-    d.line((137,141,157,139,177,141), fill=pal[15], width=1)
-    # Pink and cyan reflections radiate away from the hull.
-    d.line((26,145,53,145), fill=pal[6], width=2)
-    d.line((181,146,211,146), fill=pal[6], width=2)
+    d.line((39,136,52,135,64,138,75,134,88,139,101,136,114,141,
+            128,137,141,141,155,136,169,139,185,135), fill=pal[14], width=2)
+    d.line((48,140,62,141,76,138,89,142,101,140), fill=pal[15], width=1)
+    d.line((136,141,149,138,163,141,177,138,190,141), fill=pal[15], width=1)
+    # Separate foam flecks and broken wake curls give the bow spray volume.
+    for x,y in [(42,134),(48,132),(56,136),(66,133),(73,137),(82,134),
+                (91,138),(103,135),(112,139),(124,136),(136,139),(148,134),
+                (159,138),(171,135),(181,138),(188,133)]:
+        d.point((x,y), fill=pal[15])
+    d.arc((29,132,69,148), 190, 335, fill=pal[14], width=1)
+    d.arc((151,130,198,148), 205, 350, fill=pal[14], width=1)
+    # Long broken reflections recede from the wake into the dark sea.
+    for coords in [(8,146,25,146),(27,151,48,151),(56,147,72,147),
+                   (170,150,190,150),(198,146,226,146),(20,160,43,160),
+                   (66,165,87,165),(151,161,174,161),(190,168,220,168)]:
+        d.line(coords, fill=pal[6] if coords[1] < 160 else pal[5], width=1)
 
     # Large ivory serif-style HORATIO wordmark. Custom bitmap letters are
     # intentionally broad and tall so the title dominates the lower third.
