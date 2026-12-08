@@ -307,7 +307,10 @@ static void vis_update(void)
                 vs.bar[i] = (int16_t)((vs.bar[i] * 2 + b[i]) / 3);
         }
         if (vis_style == 3) {
-            memmove(&vis_bars_hist[1][0], &vis_bars_hist[0][0], 23u * 32u);
+            /* Shift the 24 x 32-byte history back-to-front. Avoid libc memmove:
+               this firmware links without that routine. */
+            for (i = 24u * 32u; i > 32u; --i)
+                vis_bars_hist[0][i - 1u] = vis_bars_hist[0][i - 33u];
             for (i = 0; i < 32u; i++) vis_bars_hist[0][i] = (uint8_t)(vs.bar[i] >> 2);
         }
         break;
