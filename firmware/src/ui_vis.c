@@ -279,11 +279,11 @@ static void vis_update(void)
         vs.scale += (target - vs.scale) / 5;
     }
     switch (vis_style) {
-    case 0: case 1: case 2: case 3: case 4: {
+    case 0: case 1: case 2: case 3: {
         int16_t b[32];
         vis_fft();
         vis_bands(b);
-        if (vis_style == 1 || vis_style == 3) {    /* ALCHEMY MIX / BARS: held spectral peaks */
+        if (vis_style == 1) {    /* ALCHEMY MIX: held spectral peaks */
             for (i = 0; i < 32u; i++) {
                 int32_t bar = vs.bar[i] - vs.bar[i] * 18 / 100;
                 vs.bar[i] = (int16_t)(b[i] > bar ? b[i] : bar);
@@ -298,13 +298,6 @@ static void vis_update(void)
         } else {                                      /* SPIDERBITE / FIREWORKS: smoothed FFT bands */
             for (i = 0; i < 32u; i++)
                 vs.bar[i] = (int16_t)((vs.bar[i] * 2 + b[i]) / 3);
-        }
-        if (vis_style == 3) {
-            /* Shift the 24 x 32-byte history back-to-front. Avoid libc memmove:
-               this firmware links without that routine. */
-            for (i = 24u * 32u; i > 32u; --i)
-                vis_bars_hist[0][i - 1u] = vis_bars_hist[0][i - 33u];
-            for (i = 0; i < 32u; i++) vis_bars_hist[0][i] = (uint8_t)(vs.bar[i] >> 2);
         }
         break;
     }
