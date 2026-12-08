@@ -386,7 +386,7 @@ def check(img, syms, dis, rt):
                         if addr <= insn_addr:
                             symbols.append((addr, fields[-1]))
                 owner = max(symbols, default=(0, "<unknown symbol>"))
-                context = " | ".join(x.strip() for x in dis_lines[max(0, i - 3):i + 4])
+                context = " | ".join(x.strip() for x in dis_lines[max(0, i - 20):i + 21])
                 sample = " || ".join(x.strip() for x in syms.splitlines() if ".text" in x)[:700]
                 errors.append(f"reference to ROM address {val:#010x} at {insn_addr:#x}, nearest .text symbol {owner[1]} ({owner[0]:#x}); .text symbol entries: {len(symbols)}; sample: {sample}; instruction: {context}")
     if len(img) > APP_SLOT:
