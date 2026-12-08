@@ -311,6 +311,15 @@ def build_app():
                  tc_path("pi32v2/lib/r3/libcompiler_rt.a"), "--end-group"]
     link += ["-o", elf]
     tc(*link)
+    # Preserve provenance for suspicious generated-code addresses in CI diagnostics.
+    map_path = Path("build/felucca.map")
+    if map_path.exists():
+        map_lines = map_path.read_text(errors="replace").splitlines()
+        for i, line in enumerate(map_lines):
+            if ".GJTIE477_2_2_" in line or "02023e62" in line.lower():
+                print("link-map context for HORATIO ROM diagnostic:")
+                print("\\n".join(map_lines[max(0, i - 8):min(len(map_lines), i + 12)]))
+                break
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):
         (OUT / sect).unlink(missing_ok=True)
     *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
