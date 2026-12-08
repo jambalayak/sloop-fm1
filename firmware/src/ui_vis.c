@@ -10,7 +10,7 @@
  * bands of 120 rows (the canvas holds 120): no cost to the audio. */
 #define VIS_N 3u
 extern void vis_event_reset(void);
-static const char *const VIS_NAME[VIS_N] = {"WHITECAP", "ALCHEMY MIX", "FIREWORKS"};
+static const char *const VIS_NAME[VIS_N] = {"SPIDERBITE", "ALCHEMY MIX", "FIREWORKS"};
 /* vis_on, vis_shown_last, vis_name_t: ui_draw.c; vis_style: panel.c (kept with the settings) */
 #define VIS_FFT 512u
 #define VIS_SG_W 48u                                /* spectrogram: 48 columns of 5 px, 72 rows of 3 px */
@@ -298,7 +298,7 @@ static void vis_update(void)
                     vs.cap[i] = (int16_t)(vs.cap[i] > vs.capv[i] ? vs.cap[i] - vs.capv[i] : 0);
                 }
             }
-        } else {                                      /* WHITECAP / FIREWORKS: smoothed FFT bands */
+        } else {                                      /* SPIDERBITE / FIREWORKS: smoothed FFT bands */
             for (i = 0; i < 32u; i++)
                 vs.bar[i] = (int16_t)((vs.bar[i] * 2 + b[i]) / 3);
         }
@@ -769,7 +769,7 @@ static void vis_firework_enqueue(uint8_t track, uint8_t note, uint8_t velocity)
     f->x = (int16_t)(8 + clamp((int32_t)note - 24, 0, 60) * 224 / 60);
     f->y = (int16_t)clamp(132 - ((int32_t)note - 24) * 78 / 60, 42, 132);
 
-    /* Only FIREWORKS allocates spark particles. WHITECAP and ALCHEMY MIX
+    /* Only FIREWORKS allocates spark particles. SPIDERBITE and ALCHEMY MIX
        use this same note record for their own per-note geometry and colour. */
     if (vis_style % VIS_N == 2u) {
       /* One radial spray per note-on; chords get one spray per note. */
@@ -927,67 +927,97 @@ static int32_t vis_note_band_energy(uint8_t first, uint8_t last)
     return energy * 1000 / 255;
 }
 
-static void vis_whitecap(void)
+/* BATTERY : SPIDERBITE — an original low-resolution adaptation of the
+ * trembling frequency web concept: ten radial strands and six polygonal
+ * rings, with each strand driven by its own FFT band. No GPU feedback,
+ * heap allocation or external assets; motion and colour stay audio-reactive. */
+static void vis_spiderbite(void)
 {
-    static const uint16_t mesh[9] = {
-        RGB(255, 62, 42), RGB(255, 138, 36), RGB(255, 208, 72),
-        RGB(62, 255, 112), RGB(80, 224, 150), RGB(255, 76, 190),
-        RGB(50, 190, 255), RGB(82, 112, 255), RGB(176, 118, 255)
+    static const uint16_t web_col[8] = {
+        RGB(65, 190, 255), RGB(90, 245, 220), RGB(135, 255, 150),
+        RGB(245, 240, 110), RGB(255, 170, 100), RGB(255, 115, 175),
+        RGB(190, 130, 255), RGB(120, 145, 255)
     };
-    uint32_t i, j, beat = vis_beat_q8();
+    uint32_t spoke, seg, ring;
+    uint32_t phase = vs.wph;
+    int32_t overall = (int32_t)vs.lvl[4];
     int32_t bass = vis_band_energy(0u, 8u);
     int32_t mids = vis_band_energy(8u, 21u);
     int32_t treble = vis_band_energy(21u, 32u);
-    int32_t energy = (int32_t)vs.lvl[4];
-    int32_t note_bass = vis_note_band_energy(24u, 48u);
-    int32_t note_mids = vis_note_band_energy(48u, 67u);
-    int32_t note_treble = vis_note_band_energy(67u, 128u);
-    if (note_bass > bass) bass = note_bass;
-    if (note_mids > mids) mids = note_mids;
-    if (note_treble > treble) treble = note_treble;
-    if (note_bass > energy) energy = note_bass;
-    if (note_mids > energy) energy = note_mids;
-    if (note_treble > energy) energy = note_treble;
-    /* WhiteCap-inspired: a continuously morphing, audio-reactive 3D wireframe
-       surface with luminous colour and a deep shifting background. */
-    cv_rect(0, 0, 240, 240, RGB(5, 8, 24));
-    for (i = 0; i < 12u; ++i) {
-        int32_t px = 0, py = 0;
-        for (j = 0; j <= 32u; ++j) {
-            int32_t u = (int32_t)j - 16;
-            uint32_t phase = beat + i * 67u + j * 19u;
-            int32_t v = (int32_t)i - 6;
-            int32_t wave = (isin(phase * 2u + (uint32_t)(u * 13)) * (12 + bass / 45) >> 15);
-            int32_t ripple = (icos(phase + (uint32_t)(v * 21)) * (7 + mids / 55 + vs.bar[(j + i * 2u) & 31u] / 150) >> 15);
-            int32_t depth = 92 + v * 9 + ripple;
-            int32_t x = 120 + u * (5 + (depth / 90)) + (isin(phase) * 12 >> 15);
-            int32_t y = 120 + wave + ripple + v * 4;
-            if (j) cv_line(px, py, x, y, mesh[i < 4u ? (bass > 360 ? 0u : 1u) : (i < 8u ? (mids > 320 ? 3u : 4u) : (treble > 260 ? 6u : 7u))]);
-            px = x; py = y;
-        }
-    }
-    for (j = 0; j < 33u; ++j) {
-        int32_t px = 0, py = 0;
-        for (i = 0; i < 12u; ++i) {
-            int32_t u = (int32_t)j - 16;
-            int32_t v = (int32_t)i - 6;
-            uint32_t phase = beat + i * 67u + j * 19u;
-            int32_t wave = (isin(phase * 2u + (uint32_t)(u * 13)) * (15 + energy / 80) >> 15);
-            int32_t ripple = (icos(phase + (uint32_t)(v * 21)) * (9 + vs.bar[(j + i * 2u) & 31u] / 90) >> 15);
-            int32_t depth = 92 + v * 9 + ripple;
-            int32_t x = 120 + u * (5 + (depth / 90)) + (isin(phase) * 12 >> 15);
-            int32_t y = 120 + wave + ripple + v * 4;
-            if (i) cv_line(px, py, x, y, mesh[i < 4u ? 2u : (i < 8u ? 5u : 8u)]);
-            px = x; py = y;
-        }
-    }
-    /* A soft audio-pulsed central glow, kept geometric for the wireframe look. */
-    if (energy > 20) {
-        int32_t r = 5 + energy / 110;
-        vis_ellipse(120, 120, r, r, RGB(120, 185, 255));
+
+    cv_rect(0, 0, 240, 240, RGB(2, 4, 16));
+    /* Very faint radial guides keep the web legible between notes. */
+    for (spoke = 0; spoke < 10u; ++spoke) {
+        uint32_t a = spoke * 1024u / 10u;
+        int32_t x = 120 + (icos(a) * 108 >> 15);
+        int32_t y = 120 + (isin(a) * 108 >> 15);
+        cv_line(120, 120, x, y, RGB(9, 17, 36));
     }
 
+    /* Polygonal rings: each of the ten spans is independently pulled by
+       its frequency band, with waveform-driven sag and a small tremor. */
+    for (ring = 0; ring < 6u; ++ring) {
+        int32_t px = 0, py = 0;
+        for (seg = 0; seg <= 50u; ++seg) {
+            uint32_t sector = seg / 5u;
+            uint32_t sub = seg % 5u;
+            uint32_t band = (ring * 4u + sector * 3u + 1u) & 31u;
+            uint32_t a = seg * 1024u / 50u;
+            int32_t level = vs.bar[band];
+            int32_t wobble = (int32_t)(isin(phase * (1u + ring) / 3u +
+                                      sector * 71u + sub * 13u) *
+                                      (2 + treble / 180) >> 15);
+            int32_t sag = (int32_t)(isin(sub * 102u + phase / 5u +
+                                  sector * 37u) * (2 + level / 210) >> 15);
+            int32_t radius = 13 + (int32_t)ring * 16 + level * (2 + (int32_t)ring) / 190
+                           + wobble + sag;
+            int32_t x = 120 + (icos(a) * radius >> 15);
+            int32_t y = 120 + (isin(a) * radius >> 15);
+            uint16_t c = mix565(RGB(7, 12, 28), web_col[(band / 4u + ring) & 7u],
+                                48 + level * 176 / 1000);
+            if (seg) {
+                cv_line(px, py, x, y, c);
+                if ((seg + ring) % 5u == 0u && level > 90)
+                    cv_pset(x, y, mix565(c, C_WHITE, level / 9));
+            }
+            px = x; py = y;
+        }
+    }
+
+    /* Ten individually vibrating radial strands. Their reach and glow are
+       mapped to separate spectral bands rather than a single master level. */
+    for (spoke = 0; spoke < 10u; ++spoke) {
+        uint32_t band = (spoke * 3u + 2u) & 31u;
+        int32_t level = vs.bar[band];
+        int32_t length = 52 + level * 53 / 1000 + bass / 35;
+        int32_t px = 120, py = 120;
+        for (seg = 1; seg <= 12u; ++seg) {
+            uint32_t a = spoke * 1024u / 10u;
+            int32_t r = length * (int32_t)seg / 12;
+            int32_t tremor = (int32_t)(isin(phase * 2u + spoke * 83u +
+                                  seg * 47u) * (1 + level / 230 + mids / 260) >> 15);
+            int32_t x = 120 + (icos(a) * (r + tremor) >> 15);
+            int32_t y = 120 + (isin(a) * (r + tremor) >> 15);
+            uint16_t c = mix565(RGB(5, 9, 22), web_col[(band / 4u + spoke) & 7u],
+                                55 + level * 180 / 1000);
+            cv_line(px, py, x, y, c);
+            if (seg == 12u && level > 70)
+                vis_circle(x, y, 1 + level / 420, mix565(c, C_WHITE, level / 8));
+            px = x; py = y;
+        }
+    }
+
+    /* The hub flashes gently with bass and note energy; silence leaves
+       a dim, slowly trembling web rather than a blank display. */
+    {
+        int32_t glow = clamp(24 + bass / 5 + overall / 7, 24, 220);
+        vis_circle(120, 120, 5 + bass / 180, mix565(RGB(8, 15, 32),
+                   RGB(150, 225, 255), glow));
+        vis_ellipse(120, 120, 2 + bass / 260, 2 + bass / 260,
+                    mix565(RGB(10, 20, 38), C_WHITE, clamp(glow, 0, 160)));
+    }
 }
+
 /* ALCHEMY : MIX — two procedural scenes composed in the FM-1's native
  * 240 x 240 renderer. The scene pair and blend treatment change every four
  * bars. This is an original, fixed-point design inspired by layered desktop
@@ -1326,7 +1356,7 @@ static void vis_draw(void)
         cv_begin(240, 120, C_BLACK);
         cv_oy = -(int32_t)(pass * 120u);
         switch (vis_style % VIS_N) {
-        case 0: vis_whitecap(); break;
+        case 0: vis_spiderbite(); break;
         case 1: vis_alchemy(); break;
         default: vis_fireworks(); break;
         }
