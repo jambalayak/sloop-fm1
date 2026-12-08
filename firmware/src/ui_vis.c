@@ -1010,15 +1010,26 @@ static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
                               uint32_t mode, int32_t bass, int32_t mids, int32_t treble)
 {
     uint32_t i, j;
+    int32_t activity = vs.alchemy_motion;
+    uint32_t ribbons = 1u + (uint32_t)activity * 6u / 1000u;
+    uint32_t beads = 2u + (uint32_t)activity * 20u / 1000u;
+    uint32_t rings = 2u + (uint32_t)activity * 7u / 1000u;
+    uint32_t spokes = 4u + (uint32_t)activity * 28u / 1000u;
+    uint32_t orbiters = 1u + (uint32_t)activity * 11u / 1000u;
+    uint32_t verticals = 4u + (uint32_t)activity * 13u / 1000u;
+    uint32_t horizontals = 3u + (uint32_t)activity * 9u / 1000u;
+    uint32_t diamonds = 2u + (uint32_t)activity * 8u / 1000u;
+    uint32_t fans = 4u + (uint32_t)activity * 26u / 1000u;
+    uint32_t waves = 2u + (uint32_t)activity * 11u / 1000u;
     if (gain < 5) return;
-    if (scene == 0u) {                         /* liquid ribbons: layered silk, fine striations and droplets */
-        for (i = 0; i < 7u; ++i) {
+    if (scene == 0u) {                         /* liquid ribbons: sparse at rest, layered silk as sound grows */
+        for (i = 0; i < ribbons; ++i) {
             int32_t px = 0, py = 0;
             for (j = 0; j <= 60u; ++j) {
                 int32_t x = (int32_t)j * 4;
                 uint32_t a = phase * (1u + i) + j * (9u + i * 3u);
                 int32_t amp = 8 + mids / 78 + (int32_t)i * 2;
-                int32_t y = 48 + (int32_t)i * 24
+                int32_t y = 120 + ((int32_t)i * 2 - (int32_t)(ribbons - 1u)) * 12
                     + (int32_t)(isin(a) * amp >> 15)
                     + (int32_t)(icos(a * 2u) * (5 + treble / 145) >> 15)
                     + (int32_t)(isin(a * 3u + phase / 3u) * (2 + treble / 220) >> 15);
@@ -1034,16 +1045,16 @@ static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
             }
         }
         /* Floating beads and short connecting glints give the ribbons depth. */
-        for (i = 0; i < 22u; ++i) {
+        for (i = 0; i < beads; ++i) {
             uint32_t a = phase * 2u + i * 47u;
             int32_t x = (int32_t)((i * 37u + (phase >> 3)) % 232u) + 4;
-            int32_t y = 42 + (int32_t)(i % 7u) * 24
+            int32_t y = 120 + ((int32_t)(i % ribbons) * 2 - (int32_t)(ribbons - 1u)) * 12
                 + (int32_t)(isin(a) * (5 + bass / 180) >> 15);
             cv_line(x - 2, y, x + 2, y, alchemy_colour(i + 2u, gain * 2 / 3, mode));
             cv_pset(x, y, C_WHITE);
         }
     } else if (scene == 1u) {                  /* orbital mandala: nested rings, petals, spokes and orbiting nodes */
-        for (i = 0; i < 9u; ++i) {
+        for (i = 0; i < rings; ++i) {
             int32_t px = 120, py = 120;
             int32_t radius = 12 + (int32_t)i * 10 + bass / 105;
             for (j = 0; j <= 72u; ++j) {
@@ -1058,8 +1069,8 @@ static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
                 px = x; py = y;
             }
         }
-        for (i = 0; i < 32u; ++i) {
-            uint32_t a = phase + i * 1024u / 32u;
+        for (i = 0; i < spokes; ++i) {
+            uint32_t a = phase + i * 1024u / spokes;
             int32_t r0 = 22 + bass / 80, r1 = 105 + mids / 35;
             int32_t x0 = 120 + (icos(a) * r0 >> 15), y0 = 120 + (isin(a) * r0 >> 15);
             int32_t x1 = 120 + (icos(a + (uint32_t)(treble / 8)) * r1 >> 15);
@@ -1067,7 +1078,7 @@ static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
             cv_line(x0, y0, x1, y1, alchemy_colour(i, gain / 2, mode));
             cv_pset(x1, y1, alchemy_colour(i + 3u, gain, mode));
         }
-        for (i = 0; i < 4u; ++i) {
+        for (i = 0; i < orbiters; ++i) {
             uint32_t a = phase * (i + 2u) + i * 173u;
             int32_t r = 36 + (int32_t)i * 19 + mids / 80;
             int32_t x = 120 + (icos(a) * r >> 15), y = 120 + (isin(a) * r >> 15);
@@ -1075,8 +1086,8 @@ static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
             cv_pset(x, y, C_WHITE);
         }
     } else if (scene == 2u) {                  /* perspective lattice: woven diagonals, cross-braces and nodes */
-        for (i = 0; i < 17u; ++i) {
-            int32_t x0 = (int32_t)i * 15;
+        for (i = 0; i < verticals; ++i) {
+            int32_t x0 = (int32_t)i * 239 / (int32_t)(verticals - 1u);
             int32_t px = x0, py = 27;
             for (j = 1; j <= 11u; ++j) {
                 int32_t y = 27 + (int32_t)j * 19;
@@ -1092,15 +1103,17 @@ static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
                 px = x; py = y;
             }
         }
-        for (j = 0; j < 12u; ++j) {
-            int32_t y = 31 + (int32_t)j * 19;
+        for (j = 0; j < horizontals; ++j) {
+            int32_t y = 31 + (int32_t)j * 178 / (int32_t)(horizontals - 1u);
             cv_line(0, y, 239, y, alchemy_colour(j + 4u, gain * 3 / 4, mode));
-            if (j < 11u)
-                cv_line(0, y + 9, 239, y + 19, alchemy_colour(j + 1u, gain / 3, (mode + 2u) % 3u));
+            if (j + 1u < horizontals) {
+                int32_t next_y = 31 + (int32_t)(j + 1u) * 178 / (int32_t)(horizontals - 1u);
+                cv_line(0, y + (next_y - y) / 2, 239, next_y, alchemy_colour(j + 1u, gain / 3, (mode + 2u) % 3u));
+            }
         }
         /* Perspective diamonds sit over the mesh as a second, finer structure. */
-        for (i = 0; i < 10u; ++i) {
-            int32_t x = 12 + (int32_t)i * 24;
+        for (i = 0; i < diamonds; ++i) {
+            int32_t x = 12 + (int32_t)i * 216 / (int32_t)(diamonds - 1u);
             int32_t y = 55 + (int32_t)(isin(phase + i * 83u) * (12 + treble / 55) >> 15);
             cv_line(x - 5, y, x, y - 5, alchemy_colour(i, gain, mode));
             cv_line(x, y - 5, x + 5, y, alchemy_colour(i + 2u, gain, mode));
@@ -1109,8 +1122,8 @@ static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
             cv_pset(x, y, C_WHITE);
         }
     } else {                                   /* crossing wave fans: interference curves and luminous intersections */
-        for (i = 0; i < 30u; ++i) {
-            uint32_t a = phase + i * 1024u / 30u;
+        for (i = 0; i < fans; ++i) {
+            uint32_t a = phase + i * 1024u / fans;
             int32_t x0 = 120 + (icos(a) * 116 >> 15);
             int32_t y0 = 120 + (isin(a) * 108 >> 15);
             int32_t x1 = 120 - (icos(a + 170u) * (66 + treble / 22) >> 15);
@@ -1121,7 +1134,7 @@ static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
                     x1, y1, alchemy_colour(i + 4u, gain * 2 / 3, mode));
             cv_pset(mx, my, alchemy_colour(i + 2u, gain, (mode + 1u) % 3u));
         }
-        for (i = 0; i < 13u; ++i) {
+        for (i = 0; i < waves; ++i) {
             int32_t px = 0, py = 0;
             for (j = 0; j <= 32u; ++j) {
                 int32_t x = (int32_t)j * 7 + 8;
@@ -1133,7 +1146,7 @@ static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
                 px = x; py = y;
             }
         }
-        for (i = 0; i < 12u; ++i) {
+        for (i = 0; i < orbiters; ++i) {
             uint32_t a = phase * 2u + i * 83u;
             int32_t x = 120 + (icos(a) * (35 + treble / 12) >> 15);
             int32_t y = 120 + (isin(a * 2u) * (35 + mids / 12) >> 15);
@@ -1173,8 +1186,8 @@ static void vis_alchemy(void)
             motion -= step > 0 ? step : 1;
         }
         vs.alchemy_motion = (int16_t)clamp(motion, 0, 1000);
-        if (vs.alchemy_motion > 0)
-            vs.alchemy_phase += (uint32_t)(vs.alchemy_motion * 3 / 100);
+        /* Keep a barely moving idle scene; audio progressively accelerates it. */
+        vs.alchemy_phase += 1u + (uint32_t)(vs.alchemy_motion * 3 / 100);
         if (vs.alchemy_motion > 20 && song.playing)
             vs.alchemy_beat = vis_beat_q8();
     }
@@ -1199,10 +1212,14 @@ static void vis_alchemy(void)
     fade = (int32_t)(in_cycle < 1024u ? in_cycle * 256u / 1024u : 256u);
     /* The previous and incoming scene overlap for one bar; the second scene
        remains present throughout, so this is always a genuine two-layer mix. */
-    vis_alchemy_scene(previous, phase, 256 - fade, blend, bass, mids, treble);
-    vis_alchemy_scene(current, phase + 37u, fade, blend, bass, mids, treble);
-    vis_alchemy_scene(layer, phase + 113u, 118, (blend + 1u) % 3u,
-                      bass * 3 / 4, mids, treble * 4 / 5);
+    {
+        /* Density, brightness and motion all ease in with the note envelope. */
+        int32_t presence = 20 + vs.alchemy_motion * 236 / 1000;
+        vis_alchemy_scene(previous, phase, (256 - fade) * presence / 256, blend, bass, mids, treble);
+        vis_alchemy_scene(current, phase + 37u, fade * presence / 256, blend, bass, mids, treble);
+        vis_alchemy_scene(layer, phase + 113u, 118 * presence / 256, (blend + 1u) % 3u,
+                          bass * 3 / 4, mids, treble * 4 / 5);
+    }
     cv_rect(0, 0, 240, 16, RGB(5, 8, 24));
     cv_text(7, 2, &FONT_S, "ALCHEMY  /  MIX", C_WHITE);
     cv_text(202, 2, &FONT_S, "FM-1", RGB(112, 202, 232));
