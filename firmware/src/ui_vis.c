@@ -1003,7 +1003,14 @@ static uint16_t alchemy_colour(uint32_t index, int32_t gain, uint32_t mode)
         c = mix565(c, C_WHITE, 54);
     else if (mode == 2u)
         c = mix565(c, palette[(index + 3u) & 7u], 88);
-    return mix565(RGB(2, 4, 14), c, clamp(gain, 0, 256));
+    /* Keep silence subdued, but let active notes push the palette toward
+       luminous pastel highlights instead of merely increasing object count. */
+    {
+        int32_t level = clamp(gain, 0, 256);
+        int32_t highlight = clamp((level - 72) * 72 / 184, 0, 72);
+        uint16_t out = mix565(RGB(2, 4, 14), c, level);
+        return mix565(out, C_WHITE, highlight);
+    }
 }
 
 static void vis_alchemy_scene(uint32_t scene, uint32_t phase, int32_t gain,
