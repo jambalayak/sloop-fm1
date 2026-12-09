@@ -127,7 +127,11 @@ void splash_visualizer_sails(uint32_t screen_y, int32_t sin_q15, int32_t cos_q15
                 row[dx++] = col ? swap16(SLOOP_SPLASH_PAL[col]) : 0u;
         }
         for (x = 0; x < SLOOP_SPLASH_W; ++x) if (row[x]) {
-            int32_t local_x = (int32_t)x + flap * clamp(gy - 24, 0, 110) / 110;
+            int32_t sail_height = gy - 24;
+            int32_t local_x;
+            if (sail_height < 0) sail_height = 0;
+            if (sail_height > 110) sail_height = 110;
+            local_x = (int32_t)x + flap * sail_height / 110;
             int32_t dx0 = local_x - 120, dy0 = gy - 105;
             int32_t tx = 120 + ((dx0 * cos_q15 - dy0 * sin_q15) >> 15);
             int32_t ty = 105 + ((dx0 * sin_q15 + dy0 * cos_q15) >> 15);
