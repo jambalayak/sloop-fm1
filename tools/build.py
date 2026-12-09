@@ -388,9 +388,24 @@ def check(img, syms, dis, rt):
                 # every other use conservatively.
                 if v[0]:
                     dst = re.search(r"\b(r[0-9]+)\s*=\s*-?\d+\s*<", mm.group(3))
-                    if dst and i + 1 < len(dis_lines):
-                        nxt = LINE.match(dis_lines[i + 1])
-                        if nxt and re.search(r"/\s*" + re.escape(dst.group(1)) + r"\b", nxt.group(3)):
+                    if dst:
+                        # Some generated loops schedule unrelated branches
+                        # between the constant load and its first use. Follow
+                        # the destination until it is read or overwritten.
+                        for later in dis_lines[i + 1:i + 32]:
+                            use = LINE.match(later)
+                            if not use or not re.search(r"\b" + re.escape(dst.group(1)) + r"\b", use.group(3)):
+                                continue
+                            if re.match(r"\s*" + re.escape(dst.group(1)) + r"\s*=", use.group(3)):
+                                break
+                            if re.search(r"/\s*" + re.escape(dst.group(1)) + r"\b", use.group(3)):
+                                continue_rom_constant = True
+                            else:
+                                continue_rom_constant = False
+                            break
+                        else:
+                            continue_rom_constant = False
+                        if continue_rom_constant:
                             continue
                 insn_addr = int(mm.group(1), 16)
                 symbols = []
