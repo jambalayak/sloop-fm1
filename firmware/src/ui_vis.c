@@ -6,6 +6,7 @@
 extern void vis_event_reset(void);
 static void splash_visualizer_art(uint32_t screen_y);
 void splash_visualizer_boat(uint32_t screen_y, int32_t sin_q15, int32_t cos_q15);
+void splash_visualizer_sails(uint32_t screen_y, int32_t sin_q15, int32_t cos_q15, int32_t flap);
 static const char *const VIS_NAME[VIS_N] = {"SPIDERBITE", "ALCHEMY MIX", "FIREWORKS", "HORATIO"};
 /* vis_on, vis_shown_last, vis_name_t: ui_draw.c; vis_style: panel.c (kept with the settings) */
 #define VIS_FFT 512u
@@ -1442,8 +1443,9 @@ static void vis_horatio(uint32_t screen_y)
     uint32_t x;
     int32_t bass = vis_band_energy(0u, 7u);
     int32_t mids = vis_band_energy(7u, 23u);
+    int32_t treble = vis_band_energy(23u, 32u);
     int32_t level = vs.lvl[4];
-    int32_t sway, water, angle;
+    int32_t sway, water, angle, flap;
     /* Use a lower noise gate and a little makeup gain so normal listening
        levels produce visible movement instead of requiring near-full scale. */
     if (level < 8) level = 0;
@@ -1454,6 +1456,7 @@ static void vis_horatio(uint32_t screen_y)
     angle = sway * 1024 / 360;
     /* Bass gives the water a broader, more obvious ripple without moving the boat. */
     water = bass * 9 / 1000;
+    flap = (isin(vs.wph * 3u + 177u) * (treble * 7 / 1000)) >> 15;
 
     /* The sea is an overlay, not a transformed section of the background.
        Keep the ripple field below the hull and confined to the waterline. */
@@ -1468,6 +1471,7 @@ static void vis_horatio(uint32_t screen_y)
         }
     }
     splash_visualizer_boat(screen_y, isin((uint32_t)angle), icos((uint32_t)angle));
+    splash_visualizer_sails(screen_y, isin((uint32_t)angle), icos((uint32_t)angle), flap);
 }
 
 /* the visualiser, every other frame: the update, then both bands */
