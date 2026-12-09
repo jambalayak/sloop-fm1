@@ -109,6 +109,40 @@ void splash_visualizer_boat(uint32_t screen_y, int32_t sin_q15, int32_t cos_q15)
 void splash_visualizer_boat(uint32_t screen_y, int32_t sin_q15, int32_t cos_q15) { (void)screen_y; (void)sin_q15; (void)cos_q15; }
 #endif
 
+/* Treble-driven cloth overlay. It receives the same rigid ship transform,
+ * then adds a small, local leeward flutter to the sail pixels only. */
+void splash_visualizer_sails(uint32_t screen_y, int32_t sin_q15, int32_t cos_q15, int32_t flap)
+{
+#if !FELUCCA_LOGO_TEXT && defined(HORATIO_PLAITS) && HORATIO_PLAITS
+    uint16_t row[SLOOP_SPLASH_W];
+    uint32_t sy, x;
+    if (cv_w != 240u || cv_h != 120u) return;
+    for (sy = 0; sy < SLOOP_SPLASH_H; ++sy) {
+        uint32_t pos = SLOOP_SAIL_ROW_OFF[sy], end = SLOOP_SAIL_ROW_OFF[sy + 1u], dx = 0;
+        int32_t gy = (int32_t)sy + 10;
+        while (pos < end && dx < SLOOP_SPLASH_W) {
+            uint8_t v = SLOOP_SAIL_RLE[pos++];
+            uint32_t n = (v >> 4) + 1u, col = v & 15u;
+            while (n-- && dx < SLOOP_SPLASH_W)
+                row[dx++] = col ? swap16(SLOOP_SPLASH_PAL[col]) : 0u;
+        }
+        for (x = 0; x < SLOOP_SPLASH_W; ++x) if (row[x]) {
+            int32_t local_x = (int32_t)x + flap * clamp(gy - 24, 0, 110) / 110;
+            int32_t dx0 = local_x - 120, dy0 = gy - 105;
+            int32_t tx = 120 + ((dx0 * cos_q15 - dy0 * sin_q15) >> 15);
+            int32_t ty = 105 + ((dx0 * sin_q15 + dy0 * cos_q15) >> 15);
+            if (tx >= 0 && tx < 240 && ty >= (int32_t)screen_y && ty < (int32_t)(screen_y + 120u)) {
+                uint32_t p = ((uint32_t)ty - screen_y) * 240u + (uint32_t)tx;
+                cv_px[p] = row[x];
+                if (tx + 1 < 240) cv_px[p + 1u] = row[x];
+            }
+        }
+    }
+#else
+    (void)screen_y; (void)sin_q15; (void)cos_q15; (void)flap;
+#endif
+}
+
 #if !FELUCCA_LOGO_TEXT
 /* Reuse the visualiser's splash decoder for the boot screen too. */
 UI_SMALL static void sloop_logo_draw(uint32_t y0)
@@ -118,6 +152,7 @@ UI_SMALL static void sloop_logo_draw(uint32_t y0)
         cv_begin(240, 120, C_BLACK);
         splash_visualizer_art(pass * 120u);
         splash_visualizer_boat(pass * 120u, 0, 32767);
+        splash_visualizer_sails(pass * 120u, 0, 32767, 0);
         cv_blit(0, y0 + pass * 120u);
     }
 }
