@@ -74,7 +74,7 @@ static void splash_visualizer_art(uint32_t screen_y)
  * is decoded independently, so audio motion can move the vessel without
  * sampling or shifting a single background/water pixel. */
 #if !FELUCCA_LOGO_TEXT && defined(HORATIO_PLAITS) && HORATIO_PLAITS
-static void splash_visualizer_boat(uint32_t screen_y, int32_t sway)
+void splash_visualizer_boat(uint32_t screen_y, int32_t sway)
 {
     uint16_t row[SLOOP_SPLASH_W];
     uint32_t sy, x;
