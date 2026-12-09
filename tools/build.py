@@ -312,14 +312,22 @@ def build_app():
     link += ["-o", elf]
     tc(*link)
     # Preserve provenance for suspicious generated-code addresses in CI diagnostics.
-    map_path = Path("build/felucca.map")
+    map_path = OUT / "felucca.map"
+    print(f"link-map diagnostic: {map_path} exists={map_path.exists()}")
     if map_path.exists():
         map_lines = map_path.read_text(errors="replace").splitlines()
-        for i, line in enumerate(map_lines):
-            if ".GJTIE477_2_2_" in line or "02023e62" in line.lower():
-                print("link-map context for HORATIO ROM diagnostic:")
+        matches = [i for i, line in enumerate(map_lines)
+                   if ".GJTIE477_2_2_" in line or "02023e62" in line.lower()
+                   or "2023e62" in line.lower()]
+        if matches:
+            print("link-map context for HORATIO ROM diagnostic:")
+            for i in matches[:3]:
                 print("\\n".join(map_lines[max(0, i - 8):min(len(map_lines), i + 12)]))
-                break
+        else:
+            print("link-map relevant lines:")
+            relevant = [line for line in map_lines
+                        if ".text" in line or "felucca.o" in line or "horatio" in line.lower()]
+            print("\\n".join(relevant[:80]))
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):
         (OUT / sect).unlink(missing_ok=True)
     *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
@@ -386,7 +394,7 @@ def check(img, syms, dis, rt):
                         if addr <= insn_addr:
                             symbols.append((addr, fields[-1]))
                 owner = max(symbols, default=(0, "<unknown symbol>"))
-                context = " | ".join(x.strip() for x in dis_lines[max(0, i - 20):i + 21])
+                context = " | ".join(x.strip() for x in dis_lines[max(0, i - 20):i + 101])
                 sample = " || ".join(x.strip() for x in syms.splitlines() if ".text" in x)[:700]
                 errors.append(f"reference to ROM address {val:#010x} at {insn_addr:#x}, nearest .text symbol {owner[1]} ({owner[0]:#x}); .text symbol entries: {len(symbols)}; sample: {sample}; instruction: {context}")
     if len(img) > APP_SLOT:
