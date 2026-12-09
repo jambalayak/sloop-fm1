@@ -468,6 +468,7 @@ def synthwave_splash():
     ]:
         d.line(coords, fill=pal[11], width=1)
 
+    d = ImageDraw.Draw(boat)
     # Hull construction: raised quarterdeck aft, forecastle forward, three
     # gun-deck strakes, pronounced tumblehome and a continuous keel.
     hull = [(32,119),(39,112),(51,108),(66,108),(78,111),(101,111),
@@ -536,9 +537,10 @@ def synthwave_splash():
     for x, y in zip(mast_x, (109,111,107)):
         d.rectangle((x-2,y-2,x+2,y+2), fill=pal[9], outline=pal[11])
 
-    global HORATIO_SAIL_RGBA
+    global HORATIO_SAIL_RGBA, HORATIO_BOAT_RGBA
     HORATIO_SAIL_RGBA = sail_layer.tobytes()
-    d = ImageDraw.Draw(boat)
+    HORATIO_BOAT_RGBA = boat.tobytes()
+    d = ImageDraw.Draw(im)
     # Natural foam at the bow and stern; highlights are broken, not neon.
     d.polygon([(27,139),(43,135),(58,137),(73,134),(91,139),(108,136),
                (127,141),(146,136),(164,139),(184,135),(207,138),
@@ -582,8 +584,6 @@ def synthwave_splash():
     d.arc((116,179,124,187), 0, 180, fill=pal[10], width=1)
     d.rounded_rectangle((47,184,193,187), radius=2, outline=pal[14], width=1)
     d.rectangle((50,185,119,186), fill=pal[6])
-    global HORATIO_BOAT_RGBA
-    HORATIO_BOAT_RGBA = boat.tobytes()
     return im, pal
 
 HORATIO_BOAT_RGBA = None
