@@ -1444,11 +1444,15 @@ static void vis_horatio(uint32_t screen_y)
     int32_t mids = vis_band_energy(7u, 23u);
     int32_t level = vs.lvl[4];
     int32_t sway, water;
-    if (level < 20) level = 0;
-    bass = bass * level / 1000;
-    mids = mids * level / 1000;
-    sway = (isin(vs.wph + 81u) * (mids * 10 / 1000)) >> 15;
-    water = bass * 5 / 1000;
+    /* Use a lower noise gate and a little makeup gain so normal listening
+       levels produce visible movement instead of requiring near-full scale. */
+    if (level < 8) level = 0;
+    bass = bass * level / 650;
+    mids = mids * level / 650;
+    /* Make the frigate's rocking clearly visible while keeping the skyline fixed. */
+    sway = (isin(vs.wph + 81u) * (mids * 18 / 1000)) >> 15;
+    /* Bass gives the water a broader, more obvious ripple without moving the boat. */
+    water = bass * 9 / 1000;
 
     /* The sea is an overlay, not a transformed section of the background.
        Keep the ripple field below the hull and confined to the waterline. */
