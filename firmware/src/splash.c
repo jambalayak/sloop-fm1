@@ -111,6 +111,7 @@ UI_SMALL static void sloop_logo_draw(uint32_t y0)
     for (pass = 0; pass < 2u; ++pass) {
         cv_begin(240, 120, C_BLACK);
         splash_visualizer_art(pass * 120u);
+        splash_visualizer_boat(pass * 120u, 0);
         cv_blit(0, y0 + pass * 120u);
     }
 }
