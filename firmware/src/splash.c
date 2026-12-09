@@ -69,6 +69,40 @@ static void splash_visualizer_art(uint32_t screen_y)
 }
 #endif
 
+
+/* Composite the frigate from its own transparent RLE layer. Each source row
+ * is decoded independently, so audio motion can move the vessel without
+ * sampling or shifting a single background/water pixel. */
+#if !FELUCCA_LOGO_TEXT
+void splash_visualizer_boat(uint32_t screen_y, int32_t sway)
+{
+    uint16_t row[SLOOP_SPLASH_W];
+    uint32_t sy, x;
+    if (cv_w != 240u || cv_h != 120u) return;
+    for (sy = 0; sy < SLOOP_SPLASH_H; ++sy) {
+        uint32_t pos = SLOOP_BOAT_ROW_OFF[sy], end = SLOOP_BOAT_ROW_OFF[sy + 1u];
+        uint32_t dx = 0;
+        int32_t gy = (int32_t)sy + 10;
+        int32_t shift;
+        if (gy < (int32_t)screen_y || gy >= (int32_t)(screen_y + 120u)) continue;
+        while (pos < end && dx < SLOOP_SPLASH_W) {
+            uint8_t v = SLOOP_BOAT_RLE[pos++];
+            uint32_t n = (v >> 4) + 1u, c = v & 15u;
+            while (n-- && dx < SLOOP_SPLASH_W)
+                row[dx++] = c ? swap16(SLOOP_SPLASH_PAL[c]) : 0u;
+        }
+        shift = sway * (gy - 105) / 70;
+        for (x = 0; x < SLOOP_SPLASH_W; ++x) if (row[x]) {
+            int32_t tx = (int32_t)x + shift;
+            if (tx >= 0 && tx < 240)
+                cv_px[((uint32_t)gy - screen_y) * 240u + (uint32_t)tx] = row[x];
+        }
+    }
+}
+#else
+void splash_visualizer_boat(uint32_t screen_y, int32_t sway) { (void)screen_y; (void)sway; }
+#endif
+
 #if !FELUCCA_LOGO_TEXT
 /* Reuse the visualiser's splash decoder for the boot screen too. */
 UI_SMALL static void sloop_logo_draw(uint32_t y0)
