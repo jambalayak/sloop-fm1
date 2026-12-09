@@ -1458,15 +1458,23 @@ static void vis_horatio(uint32_t screen_y)
     water = bass * 9 / 1000;
     flap = (isin(vs.wph * 3u + 177u) * (treble * 7 / 1000)) >> 15;
 
-    /* The sea is an overlay, not a transformed section of the background.
-       Keep the ripple field below the hull and confined to the waterline. */
+    /* Low frequencies drive three broad, travelling wave fronts. They are
+       drawn behind the ship and never translate the skyline or frigate. */
     if (water && cv_w == 240u && cv_h == 120u) {
-        for (x = 4u; x < 236u; x += 8u) {
-            int32_t gy = 145 + (int32_t)(isin(vs.wph * 2u + x * 9u) * water >> 15);
-            int32_t y = gy - (int32_t)screen_y;
-            if (y >= 0 && y < 120) {
-                uint16_t c = (x & 1u) ? RGB(0, 169, 225) : RGB(112, 239, 255);
-                cv_line((int32_t)x, y, (int32_t)x + 3, y, c);
+        uint32_t layer;
+        for (layer = 0; layer < 3u; ++layer) {
+            int32_t px = -1, py = 0;
+            for (x = 0u; x <= 240u; x += 4u) {
+                int32_t gy = 132 + (int32_t)layer * 9
+                    + (int32_t)(isin(vs.wph * (1u + layer) + x * (5u + layer * 2u)
+                                     + layer * 173u) * water >> 15);
+                int32_t y = gy - (int32_t)screen_y;
+                if (y >= 0 && y < 120 && px >= 0) {
+                    uint16_t c = layer == 1u ? RGB(112, 239, 255) : RGB(0, 169, 225);
+                    cv_line(px, py, (int32_t)x, y, c);
+                }
+                px = (int32_t)x;
+                py = y;
             }
         }
     }
