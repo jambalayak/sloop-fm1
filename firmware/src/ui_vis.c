@@ -1441,37 +1441,40 @@ static void vis_fireworks(void)
 static void vis_horatio(uint32_t screen_y)
 {
     uint32_t x;
+    /* These are already audio-derived FFT magnitudes (0..1000). Do not
+       multiply them by the master peak again: that second gate suppressed
+       bass and treble at ordinary listening levels. */
     int32_t bass = vis_band_energy(0u, 7u);
     int32_t mids = vis_band_energy(7u, 23u);
     int32_t treble = vis_band_energy(23u, 32u);
-    int32_t level = vs.lvl[4];
     int32_t sway, water, angle, flap;
-    /* Use a lower noise gate and a little makeup gain so normal listening
-       levels produce visible movement instead of requiring near-full scale. */
-    if (level < 8) level = 0;
-    bass = bass * level / 650;
-    mids = mids * level / 650;
-    /* Midrange controls a rigid seesaw rotation of the complete frigate. */
+
+    /* Midrange controls the existing rigid-body seesaw. */
     sway = (isin(vs.wph + 81u) * (mids * 14 / 1000)) >> 15;
     angle = sway * 1024 / 360;
-    /* Bass gives the water a broader, more obvious ripple without moving the boat. */
-    water = bass * 9 / 1000;
-    flap = (isin(vs.wph * 3u + 177u) * (treble * 7 / 1000)) >> 15;
 
-    /* Low frequencies drive three broad, travelling wave fronts. They are
-       drawn behind the ship and never translate the skyline or frigate. */
-    if (water && cv_w == 240u && cv_h == 120u) {
+    /* Bass now has useful travel at normal levels. Three independently
+       phased wave fronts visibly rise and fall across the whole sea. */
+    water = clamp(bass * 30 / 1000, 0, 30);
+
+    /* Treble drives a much larger local cloth displacement. The hull,
+       masts and rigging remain on the rigid boat layer. */
+    flap = (isin(vs.wph * 3u + 177u) * (treble * 30 / 1000)) >> 15;
+
+    if (cv_w == 240u && cv_h == 120u) {
         uint32_t layer;
-        for (layer = 0; layer < 3u; ++layer) {
+        for (layer = 0; layer < 4u; ++layer) {
             int32_t px = -1, py = 0;
-            for (x = 0u; x <= 240u; x += 4u) {
-                int32_t gy = 132 + (int32_t)layer * 9
-                    + (int32_t)(isin(vs.wph * (1u + layer) + x * (5u + layer * 2u)
-                                     + layer * 173u) * water >> 15);
-                int32_t y = gy - (int32_t)screen_y;
+            for (x = 0u; x <= 240u; x += 3u) {
+                int32_t base_y = 128 + (int32_t)layer * 8;
+                int32_t wave = (int32_t)(isin(vs.wph * (1u + layer) +
+                    x * (4u + layer * 2u) + layer * 173u) * water >> 15);
+                int32_t y = base_y + wave - (int32_t)screen_y;
                 if (y >= 0 && y < 120 && px >= 0) {
-                    uint16_t c = layer == 1u ? RGB(112, 239, 255) : RGB(0, 169, 225);
+                    uint16_t c = layer & 1u ? RGB(112, 239, 255) : RGB(0, 169, 225);
                     cv_line(px, py, (int32_t)x, y, c);
+                    if (water > 8 && (x & 12u) == 0u)
+                        cv_line((int32_t)x, y + 2, (int32_t)x + 2, y + 2, RGB(112, 239, 255));
                 }
                 px = (int32_t)x;
                 py = y;
