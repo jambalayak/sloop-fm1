@@ -382,6 +382,16 @@ def check(img, syms, dis, rt):
         for v in re.findall(r"= (-?\d+) <|call -?\d+ <[^:>]*: ([0-9a-f]+) >", mm.group(3)):
             val = (int(v[0]) & 0xFFFFFFFF) if v[0] else int(v[1], 16) & 0xFFFFFFFF
             if 0xFFC00000 <= val < 0xFFD00000:
+                # A ROM-window bit pattern is not a ROM reference when the
+                # immediately following instruction consumes the loaded
+                # register as an arithmetic divisor. Keep checking calls and
+                # every other use conservatively.
+                if v[0]:
+                    dst = re.search(r"\b(r[0-9]+)\s*=\s*-?\d+\s*<", mm.group(3))
+                    if dst and i + 1 < len(dis_lines):
+                        nxt = LINE.match(dis_lines[i + 1])
+                        if nxt and re.search(r"/\s*" + re.escape(dst.group(1)) + r"\b", nxt.group(3)):
+                            continue
                 insn_addr = int(mm.group(1), 16)
                 symbols = []
                 for symbol_line in syms.splitlines():
