@@ -1452,7 +1452,7 @@ static void vis_horatio(uint32_t screen_y)
     bass = bass * level / 650;
     mids = mids * level / 650;
     /* Midrange controls a rigid seesaw rotation of the complete frigate. */
-    sway = (isin(vs.wph + 81u) * (mids * 32 / 1000)) >> 15;
+    sway = (isin(vs.wph + 81u) * (mids * 14 / 1000)) >> 15;
     angle = sway * 1024 / 360;
     /* Bass gives the water a broader, more obvious ripple without moving the boat. */
     water = bass * 9 / 1000;
