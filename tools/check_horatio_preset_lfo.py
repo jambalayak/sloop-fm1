@@ -20,8 +20,8 @@ if "m->cutoff >> 8" not in engine or "m->shape >> 8" not in engine:
     raise SystemExit("Plaits does not consume LFO filter/shape modulation")
 
 profiles = re.findall(r'\bLFO\(([^)]*)\)', engine)
-if len(profiles) != 22:
-    raise SystemExit(f"Expected exactly 22 curated LFO-enabled presets, found {len(profiles)}")
+if len(profiles) != 18:
+    raise SystemExit(f"Expected exactly 18 curated LFO-enabled presets, found {len(profiles)}")
 if len(set(profiles)) != len(profiles):
     raise SystemExit("Each curated LFO-enabled preset must have its own distinct profile")
 for profile in profiles:

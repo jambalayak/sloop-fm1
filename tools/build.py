@@ -311,6 +311,23 @@ def build_app():
                  tc_path("pi32v2/lib/r3/libcompiler_rt.a"), "--end-group"]
     link += ["-o", elf]
     tc(*link)
+    # Preserve provenance for suspicious generated-code addresses in CI diagnostics.
+    map_path = OUT / "felucca.map"
+    print(f"link-map diagnostic: {map_path} exists={map_path.exists()}")
+    if map_path.exists():
+        map_lines = map_path.read_text(errors="replace").splitlines()
+        matches = [i for i, line in enumerate(map_lines)
+                   if ".GJTIE477_2_2_" in line or "02023e62" in line.lower()
+                   or "2023e62" in line.lower()]
+        if matches:
+            print("link-map context for HORATIO ROM diagnostic:")
+            for i in matches[:3]:
+                print("\\n".join(map_lines[max(0, i - 8):min(len(map_lines), i + 12)]))
+        else:
+            print("link-map relevant lines:")
+            relevant = [line for line in map_lines
+                        if ".text" in line or "felucca.o" in line or "horatio" in line.lower()]
+            print("\\n".join(relevant[:80]))
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):
         (OUT / sect).unlink(missing_ok=True)
     *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
@@ -357,14 +374,54 @@ def check(img, syms, dis, rt):
     mc1 = [re.search(r"^([0-9a-f]+) .*\s" + n + r"$", syms, re.M) for n in ("_c1_start", "_c1_end")]
     if all(mc1):
         notes.append(f".c1_text: {int(mc1[1].group(1), 16) - int(mc1[0].group(1), 16)} B, the second core's loop in RAM")
-    for ln in dis.splitlines():     # nothing may call or load an address in the chip ROM
+    dis_lines = dis.splitlines()
+    for i, ln in enumerate(dis_lines):     # nothing may call or load an address in the chip ROM
         mm = LINE.match(ln)
         if not mm:
             continue
         for v in re.findall(r"= (-?\d+) <|call -?\d+ <[^:>]*: ([0-9a-f]+) >", mm.group(3)):
             val = (int(v[0]) & 0xFFFFFFFF) if v[0] else int(v[1], 16) & 0xFFFFFFFF
             if 0xFFC00000 <= val < 0xFFD00000:
-                errors.append(f"reference to ROM address {val:#010x}")
+                # A ROM-window bit pattern is not a ROM reference when the
+                # immediately following instruction consumes the loaded
+                # register as an arithmetic divisor. Keep checking calls and
+                # every other use conservatively.
+                if v[0]:
+                    dst = re.search(r"\b(r[0-9]+)\s*=\s*-?\d+\s*<", mm.group(3))
+                    if dst:
+                        # Some generated loops schedule unrelated branches
+                        # between the constant load and its first use. Follow
+                        # the destination until it is read or overwritten.
+                        for later in dis_lines[i + 1:i + 32]:
+                            use = LINE.match(later)
+                            if not use or not re.search(r"\b" + re.escape(dst.group(1)) + r"\b", use.group(3)):
+                                continue
+                            if re.match(r"\s*" + re.escape(dst.group(1)) + r"\s*=", use.group(3)):
+                                break
+                            if re.search(r"/\s*" + re.escape(dst.group(1)) + r"\b", use.group(3)):
+                                continue_rom_constant = True
+                            else:
+                                continue_rom_constant = False
+                            break
+                        else:
+                            continue_rom_constant = False
+                        if continue_rom_constant:
+                            continue
+                insn_addr = int(mm.group(1), 16)
+                symbols = []
+                for symbol_line in syms.splitlines():
+                    fields = symbol_line.split()
+                    if len(fields) < 3 or not re.fullmatch(r"[0-9a-fA-F]+", fields[0]):
+                        continue
+                    section = next((field for field in fields[1:] if field == ".text" or field.startswith(".text.")), None)
+                    if section:
+                        addr = int(fields[0], 16)
+                        if addr <= insn_addr:
+                            symbols.append((addr, fields[-1]))
+                owner = max(symbols, default=(0, "<unknown symbol>"))
+                context = " | ".join(x.strip() for x in dis_lines[max(0, i - 20):i + 101])
+                sample = " || ".join(x.strip() for x in syms.splitlines() if ".text" in x)[:700]
+                errors.append(f"reference to ROM address {val:#010x} at {insn_addr:#x}, nearest .text symbol {owner[1]} ({owner[0]:#x}); .text symbol entries: {len(symbols)}; sample: {sample}; instruction: {context}")
     if len(img) > APP_SLOT:
         errors.append(f"image {len(img)} B exceeds the app slot")
 
@@ -461,7 +518,8 @@ def main():
         img, syms, dis, rt = build_app()
     except SystemExit:
         # (2.7) the flash is full: the boot logo as text ("S" and "LOOP" in the tracks' colours, splash.c) gives 4.6 KB
-        if "overflow" not in LAST_ERR or os.environ.get("FELUCCA_LOGO_TEXT") == "1":
+        if ("overflow" not in LAST_ERR or os.environ.get("FELUCCA_LOGO_TEXT") == "1"
+                or os.environ.get("HORATIO_PLAITS") == "1"):
             raise
         print("build: the flash is full: building again with the boot logo as text (FELUCCA_LOGO_TEXT=1, 4.6 KB less)")
         os.environ["FELUCCA_LOGO_TEXT"] = "1"

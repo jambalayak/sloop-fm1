@@ -2,10 +2,12 @@
 /* HORATIO-1 visualisers: the four existing styles plus the boot-splash scene.
  * The fifth style reuses the exact generated splash pixels and adds audio-reactive
  * water, rigging, stars and note events. Rendering stays in the UI loop, not the audio ISR. */
-#define VIS_N 5u
+#define VIS_N 4u
 extern void vis_event_reset(void);
 static void splash_visualizer_art(uint32_t screen_y);
-static const char *const VIS_NAME[VIS_N] = {"SPIDERBITE", "ALCHEMY MIX", "FIREWORKS", "BARS", "HORATIO"};
+void splash_visualizer_boat(uint32_t screen_y, int32_t sin_q15, int32_t cos_q15);
+void splash_visualizer_sails(uint32_t screen_y, int32_t sin_q15, int32_t cos_q15, int32_t flap);
+static const char *const VIS_NAME[VIS_N] = {"SPIDERBITE", "ALCHEMY MIX", "FIREWORKS", "HORATIO"};
 /* vis_on, vis_shown_last, vis_name_t: ui_draw.c; vis_style: panel.c (kept with the settings) */
 #define VIS_FFT 512u
 #define VIS_SG_W 48u                                /* spectrogram: 48 columns of 5 px, 72 rows of 3 px */
@@ -16,12 +18,10 @@ static int16_t vis_re[VIS_FFT] __attribute__((section(".pool"))), vis_im[VIS_FFT
 #define vis_r (main_scratch.vis[1])
 _Static_assert(sizeof main_scratch.vis[0] == VIS_FFT * sizeof(int16_t), "the scratch holds the snapshot");
 static uint8_t vis_sg[VIS_SG_H][VIS_SG_W] __attribute__((section(".pool")));
-/* Bars: 24 recent spectra, oldest at the horizon. */
-static uint8_t vis_bars_hist[24][32] __attribute__((section(".pool")));
 static uint8_t vis_lj[3][256][2];                   /* Lissajous: the last three frames' points */
 static struct {
     int32_t scale, ljscale, peak;                   /* auto-scales (smoothed peaks), this frame's peak */
-    int16_t bar[32], cap[32], capv[32];             /* spectrum: bars, caps and their fall speed (0..1000) */
+    int16_t bar[32], cap[32], capv[32];             /* shared spectrum levels and peak holds */
     int16_t vu[5], pk[5], pkt[5];                   /* VU: tracks + master, peak holds */
     int16_t lvl[5];                                 /* the tracks' levels (0..1000) this frame, the master */
     int16_t bh[4], bv[4];                           /* BOUNCE: height and speed (1/256 units) */
@@ -281,11 +281,11 @@ static void vis_update(void)
         vs.scale += (target - vs.scale) / 5;
     }
     switch (vis_style) {
-    case 0: case 1: case 2: case 3: case 4: {
+    case 0: case 1: case 2: case 3: {
         int16_t b[32];
         vis_fft();
         vis_bands(b);
-        if (vis_style == 1 || vis_style == 3) {    /* ALCHEMY MIX / BARS: held spectral peaks */
+        if (vis_style == 1) {    /* ALCHEMY MIX: held spectral peaks */
             for (i = 0; i < 32u; i++) {
                 int32_t bar = vs.bar[i] - vs.bar[i] * 18 / 100;
                 vs.bar[i] = (int16_t)(b[i] > bar ? b[i] : bar);
@@ -300,13 +300,6 @@ static void vis_update(void)
         } else {                                      /* SPIDERBITE / FIREWORKS: smoothed FFT bands */
             for (i = 0; i < 32u; i++)
                 vs.bar[i] = (int16_t)((vs.bar[i] * 2 + b[i]) / 3);
-        }
-        if (vis_style == 3) {
-            /* Shift the 24 x 32-byte history back-to-front. Avoid libc memmove:
-               this firmware links without that routine. */
-            for (i = 24u * 32u; i > 32u; --i)
-                vis_bars_hist[0][i - 1u] = vis_bars_hist[0][i - 33u];
-            for (i = 0; i < 32u; i++) vis_bars_hist[0][i] = (uint8_t)(vs.bar[i] >> 2);
         }
         break;
     }
@@ -1442,168 +1435,54 @@ static void vis_fireworks(void)
     cv_rect(0, 238, 240, 2, RGB(5, 10, 23));
 }
 
-/* BARS: a perspective spectrum wall with falling peak caps and scrolling history. */
-static uint16_t vis_bar_colour(uint32_t band, uint32_t depth)
+/* HORATIO is rendered as three layers: a stationary background, independent
+ * water highlights, then a transparent frigate sprite. Midrange energy rocks
+ * only the boat; bass animates only the sea. Silence leaves both still. */
+static void vis_horatio(uint32_t screen_y)
 {
-    static const uint16_t C[6] = {
-        RGB(28, 80, 255), RGB(0, 190, 255), RGB(0, 235, 180),
-        RGB(130, 245, 70), RGB(255, 205, 40), RGB(255, 90, 45)
-    };
-    uint16_t c = C[band * 6u / 32u];
-    return mix565(C_BLACK, c, (int32_t)(depth ? 70u + (24u - depth) * 7u : 256u));
-}
-static void vis_bars3d(void)
-{
-    uint32_t z, k;
-    cv_rect(0, 0, 240, 240, RGB(2, 4, 18));
-    /* Receding floor grid. */
-    for (z = 0; z < 8u; z++) {
-        int32_t y = 70 + (int32_t)z * (int32_t)z * 2;
-        cv_line(0, y, 239, y, RGB(9, 19, 43));
-    }
-    for (k = 0; k <= 32u; k++) {
-        int32_t x = 120 + ((int32_t)k - 16) * 7;
-        cv_line(120, 62, x, 232, RGB(8, 17, 39));
-    }
-    /* Older spectral frames shrink and dim as they travel towards the horizon. */
-    for (z = 23u; z > 0u; z--) {
-        int32_t base = 218 - (int32_t)z * 6;
-        int32_t step = 6 + (int32_t)(23u - z) / 5;
-        for (k = 0; k < 32u; k++) {
-            int32_t h = (int32_t)vis_bars_hist[z][k] * (24 - (int32_t)z) / 255 / 2;
-            int32_t x = 120 + ((int32_t)k - 16) * step;
-            int32_t w = step > 3 ? step - 2 : 2;
-            uint16_t c = vis_bar_colour(k, z);
-            if (h > 0) {
-                cv_rect(x, base - h, w, h, c);
-                cv_line(x, base - h, x + w, base - h, mix565(c, C_WHITE, 72));
-            }
-        }
-    }
-    /* Live bars in the foreground, with shaded sides and smoothly falling white caps. */
-    for (k = 0; k < 32u; k++) {
-        int32_t x = 8 + (int32_t)k * 7;
-        int32_t h = vs.bar[k] * 142 / 1000;
-        int32_t cap = vs.cap[k] * 142 / 1000;
-        uint16_t c = vis_bar_colour(k, 0);
-        if (h > 0) {
-            cv_rect(x, 218 - h, 5, h, c);
-            cv_line(x, 218 - h, x + 4, 218 - h, C_WHITE);
-            cv_line(x + 5, 218 - h + 2, x + 5, 217, mix565(c, C_BLACK, 110));
-        }
-        if (cap > h) {
-            cv_rect(x, 218 - cap - 1, 5, 2, C_WHITE);
-            cv_rect(x + 1, 218 - cap + 1, 3, 1, RGB(100, 210, 255));
-        }
-    }
-    cv_line(0, 72, 239, 72, RGB(20, 65, 110));
-    cv_line(0, 219, 239, 219, RGB(24, 64, 100));
-}
-
-
-/* HORATIO: the actual generated boot-splash image is the background.
- * Bass moves the reflected water, mids light the three masts and sail yards,
- * treble wakes the stars, and note envelopes/LFO/timbre animate local glints. */
-static void vis_horatio(void)
-{
-    static const uint8_t stars[14][2] = {
-        {12,13},{31,29},{51,9},{198,18},{222,38},{17,68},{215,78},
-        {37,91},{194,96},{229,12},{83,18},{165,28},{8,104},{232,106}
-    };
-    static const uint8_t mast_x[3] = {78,118,158};
-    static const uint8_t mast_top[3] = {21,5,17};
-    static const uint8_t yard_y[4] = {49,70,91,112};
-    static const uint16_t tone[4] = {
-        RGB(34,224,255), RGB(255,86,202), RGB(255,188,72), RGB(238,245,255)
-    };
-    uint32_t i, k, beat = vis_beat_q8();
+    uint32_t x;
+    /* These are already audio-derived FFT magnitudes (0..1000). Do not
+       multiply them by the master peak again: that second gate suppressed
+       bass and treble at ordinary listening levels. */
     int32_t bass = vis_band_energy(0u, 7u);
-    int32_t low_mid = vis_band_energy(7u, 14u);
-    int32_t high_mid = vis_band_energy(14u, 23u);
+    int32_t mids = vis_band_energy(7u, 23u);
     int32_t treble = vis_band_energy(23u, 32u);
-    int32_t sc = vs.scale > 1600 ? vs.scale : 1600;
-    int32_t prev_y = 151;
+    int32_t sway, water, angle, flap;
 
-    /* Low frequencies drive the water reflection. The source waveform bends
-       the surface while the LFO phase gives it a slow, continuously moving ripple. */
-    for (i = 2u; i < 240u; i += 2u) {
-        int32_t sample = vis_l[(i * 2u) & (VIS_FFT - 1u)];
-        int32_t wave = sample * (2 + bass / 180) / sc;
-        int32_t lfo = (isin(vs.wph * 2u + i * 9u) * (1 + low_mid / 280) >> 15);
-        int32_t y = clamp(151 + wave + lfo, 146, 156);
-        int32_t amount = clamp(22 + bass / 5 + (wave < 0 ? -wave : wave) * 12, 0, 230);
-        uint16_t c = mix565(RGB(5,18,48), RGB(28,224,245), amount);
-        cv_line((int32_t)i - 2, prev_y, (int32_t)i, y, c);
-        if ((i & 7u) == 0u)
-            cv_pset((int32_t)i, y - 1, mix565(c, C_WHITE, amount / 2));
-        prev_y = y;
-    }
+    /* Midrange controls the existing rigid-body seesaw. */
+    sway = (isin(vs.wph + 81u) * (mids * 14 / 1000)) >> 15;
+    angle = sway * 1024 / 360;
 
-    /* Mids illuminate the real mast and yard positions in the splash artwork.
-       Each mast has its own lane; track activity and note triggers add emphasis. */
-    for (i = 0; i < 3u; ++i) {
-        int32_t lane = i == 0u ? low_mid : i == 1u ? high_mid : (low_mid + high_mid) / 2;
-        int32_t level = clamp(18 + lane / 5 + vs.lvl[i] / 5 + (int32_t)vs.flash[i] * 18, 0, 230);
-        uint16_t c = mix565(RGB(17,25,54), tone[i], level);
-        cv_line(mast_x[i], mast_top[i], mast_x[i], 128, c);
-        for (k = 0; k < 4u; ++k) {
-            int32_t y = yard_y[k] + (int32_t)((isin(vs.wph * (2u + i) + k * 97u) * (1 + lane / 350)) >> 15);
-            int32_t left = mast_x[i] - (i == 1u ? 28 : 20) + (int32_t)k * 2;
-            int32_t right = mast_x[i] + (i == 1u ? 34 : 24) + (int32_t)k * 3;
-            cv_line(left, y, right, y + 1, mix565(c, C_WHITE, level / 3));
-        }
-        if (vs.flash[i])
-            vis_ellipse(mast_x[i], mast_top[i] + 3, 2 + vs.flash[i] / 4, 2 + vs.flash[i] / 4, C_WHITE);
-    }
+    /* Bass now has useful travel at normal levels. Three independently
+       phased wave fronts visibly rise and fall across the whole sea. */
+    water = clamp(bass * 30 / 1000, 0, 30);
 
-    /* Treble and upper harmonics make the original star field scintillate. */
-    for (i = 0; i < 14u; ++i) {
-        int32_t x = stars[i][0], y = stars[i][1];
-        uint32_t phase = beat / 8u + i * 13u + vs.wph / 5u;
-        int32_t level = clamp(12 + treble / 4 + high_mid / 9, 0, 220);
-        if (((phase + (i * 7u)) & 15u) < (uint32_t)(2 + level / 32)) {
-            uint16_t c = mix565(RGB(30,45,80), tone[(i + treble / 180u) & 3u], level);
-            cv_pset(x, y, c);
-            cv_line(x - 2, y, x + 2, y, mix565(c, C_WHITE, level / 2));
-            if (treble > 250)
-                cv_line(x, y - 2, x, y + 2, c);
-        }
-    }
+    /* Treble drives a much larger local cloth displacement. The hull,
+       masts and rigging remain on the rigid boat layer. */
+    flap = (isin(vs.wph * 3u + 177u) * (treble * 30 / 1000)) >> 15;
 
-    /* Each note is a local event in the ship scene, not a generic global flash.
-       Pitch selects its position, envelope its size/fade, LFO its drift and
-       the captured Plaits timbre its colour. */
-    for (i = 0; i < VIS_FIREWORKS; ++i) {
-        const vis_firework_t *f = &vis_fw_groups[i];
-        if (f->live) {
-            int32_t strength = vis_note_strength(f);
-            int32_t drift = (int32_t)((isin(vs.wph * 3u + f->age * 23u) * f->modulation) >> 15);
-            int32_t x = clamp((int32_t)f->x + drift / 18, 4, 235);
-            int32_t y = clamp((int32_t)f->y + drift / 24, 18, 150);
-            int32_t radius = 2 + f->envelope / 58u;
-            uint32_t colour = ((uint32_t)f->spectral + f->model * 19u) >> 6;
-            uint16_t c = mix565(RGB(12,20,48), tone[colour & 3u], clamp(strength, 0, 255));
-            if (strength > 8) {
-                vis_circle(x, y, radius, c);
-                if (f->age < 4u) {
-                    cv_line(x - radius - 2, y, x + radius + 2, y, C_WHITE);
-                    cv_line(x, y - radius - 2, x, y + radius + 2, c);
+    if (cv_w == 240u && cv_h == 120u) {
+        uint32_t layer;
+        for (layer = 0; layer < 4u; ++layer) {
+            int32_t px = -1, py = 0;
+            for (x = 0u; x <= 240u; x += 3u) {
+                int32_t base_y = 128 + (int32_t)layer * 8;
+                int32_t wave = (int32_t)(isin(vs.wph * (1u + layer) +
+                    x * (4u + layer * 2u) + layer * 173u) * water >> 15);
+                int32_t y = base_y + wave - (int32_t)screen_y;
+                if (y >= 0 && y < 120 && px >= 0) {
+                    uint16_t c = layer & 1u ? RGB(112, 239, 255) : RGB(0, 169, 225);
+                    cv_line(px, py, (int32_t)x, y, c);
+                    if (water > 8 && (x & 12u) == 0u)
+                        cv_line((int32_t)x, y + 2, (int32_t)x + 2, y + 2, RGB(112, 239, 255));
                 }
-                cv_pset(x, y, mix565(c, C_WHITE, f->envelope));
+                px = (int32_t)x;
+                py = y;
             }
         }
     }
-
-    /* A low-frequency hull reflection and a small master pulse tie the scene
-       together without covering the ship or its HORATIO wordmark. */
-    if (bass > 30) {
-        int32_t glow = clamp(18 + bass / 5, 18, 180);
-        cv_line(42, 151, 198, 151, mix565(RGB(4,18,45), RGB(22,190,235), glow));
-    }
-    if (vs.lvl[4] > 40) {
-        int32_t glow = clamp(vs.lvl[4] / 8, 8, 110);
-        vis_ellipse(120, 184, 12 + glow / 18, 1, mix565(RGB(8,20,48), tone[0], glow));
-    }
+    splash_visualizer_boat(screen_y, isin((uint32_t)angle), icos((uint32_t)angle));
+    splash_visualizer_sails(screen_y, isin((uint32_t)angle), icos((uint32_t)angle), flap);
 }
 
 /* the visualiser, every other frame: the update, then both bands */
@@ -1625,18 +1504,17 @@ static void vis_draw(void)
         case 0: vis_spiderbite(); break;
         case 1: vis_alchemy(); break;
         case 2: vis_fireworks(); break;
-        case 3: vis_bars3d(); break;
-        case 4: splash_visualizer_art(pass * 120u); vis_horatio(); break;
+        case 3: splash_visualizer_art(pass * 120u); vis_horatio(pass * 120u); break;
         default: vis_spiderbite(); break;
         }
-        if (!pass && (vis_name_t || ui.msg_t) && vis_style % VIS_N != 4u) {    /* the style's name a second (or a message) */
+        if (!pass && (vis_name_t || ui.msg_t) && vis_style % VIS_N != 3u) {    /* the style's name a second (or a message) */
             char n[8];
             const char *s = ui.msg_t ? ui.msg : VIS_NAME[vis_style % VIS_N];
             cv_rect(0, 0, 240, 20, C_BLACK);
             cv_text(120 - text_w(&FONT_S, s) / 2, 2, &FONT_S, s, C_WHITE);
             if (!ui.msg_t) {
                 fmt_int(n, (int32_t)(vis_style % VIS_N) + 1);
-                str_cpy(n + str_len(n), "/5", 3);
+                str_cpy(n + str_len(n), "/4", 3);
                 cv_text(4, 2, &FONT_S, n, C_DIM);
             }
         }
