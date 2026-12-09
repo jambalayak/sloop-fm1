@@ -5,7 +5,7 @@
 #define VIS_N 4u
 extern void vis_event_reset(void);
 static void splash_visualizer_art(uint32_t screen_y);
-static void splash_visualizer_boat(uint32_t screen_y, int32_t sway);
+void splash_visualizer_boat(uint32_t screen_y, int32_t sway);
 static const char *const VIS_NAME[VIS_N] = {"SPIDERBITE", "ALCHEMY MIX", "FIREWORKS", "HORATIO"};
 /* vis_on, vis_shown_last, vis_name_t: ui_draw.c; vis_style: panel.c (kept with the settings) */
 #define VIS_FFT 512u
