@@ -577,10 +577,14 @@ def synthwave_splash():
     d.arc((116,179,124,187), 0, 180, fill=pal[10], width=1)
     d.rounded_rectangle((47,184,193,187), radius=2, outline=pal[14], width=1)
     d.rectangle((50,185,119,186), fill=pal[6])
-    im.info["horatio_boat_rgba"] = boat.tobytes()
+    global HORATIO_BOAT_RGBA
+    HORATIO_BOAT_RGBA = boat.tobytes()
     return im, pal
 
+HORATIO_BOAT_RGBA = None
+
 def splash_header(path):
+    global HORATIO_BOAT_RGBA
     im, cols = synthwave_splash()
     src = im.tobytes()
     px = []
@@ -600,7 +604,7 @@ def splash_header(path):
         i = j
     boat_rle = bytearray()
     boat_offsets = [0]
-    boat_src = im.info.get("horatio_boat_rgba")
+    boat_src = HORATIO_BOAT_RGBA
     if boat_src:
         for y in range(SPLASH_H):
             row = []
