@@ -5,7 +5,7 @@
 #define VIS_N 4u
 extern void vis_event_reset(void);
 static void splash_visualizer_art(uint32_t screen_y);
-void splash_visualizer_boat(uint32_t screen_y, int32_t sway);
+void splash_visualizer_boat(uint32_t screen_y, int32_t sin_q15, int32_t cos_q15);
 static const char *const VIS_NAME[VIS_N] = {"SPIDERBITE", "ALCHEMY MIX", "FIREWORKS", "HORATIO"};
 /* vis_on, vis_shown_last, vis_name_t: ui_draw.c; vis_style: panel.c (kept with the settings) */
 #define VIS_FFT 512u
@@ -1443,14 +1443,15 @@ static void vis_horatio(uint32_t screen_y)
     int32_t bass = vis_band_energy(0u, 7u);
     int32_t mids = vis_band_energy(7u, 23u);
     int32_t level = vs.lvl[4];
-    int32_t sway, water;
+    int32_t sway, water, angle;
     /* Use a lower noise gate and a little makeup gain so normal listening
        levels produce visible movement instead of requiring near-full scale. */
     if (level < 8) level = 0;
     bass = bass * level / 650;
     mids = mids * level / 650;
-    /* Make the frigate's rocking clearly visible while keeping the skyline fixed. */
-    sway = (isin(vs.wph + 81u) * (mids * 18 / 1000)) >> 15;
+    /* Midrange controls a rigid seesaw rotation of the complete frigate. */
+    sway = (isin(vs.wph + 81u) * (mids * 32 / 1000)) >> 15;
+    angle = sway * 1024 / 360;
     /* Bass gives the water a broader, more obvious ripple without moving the boat. */
     water = bass * 9 / 1000;
 
@@ -1466,7 +1467,7 @@ static void vis_horatio(uint32_t screen_y)
             }
         }
     }
-    splash_visualizer_boat(screen_y, sway);
+    splash_visualizer_boat(screen_y, isin((uint32_t)angle), icos((uint32_t)angle));
 }
 
 /* the visualiser, every other frame: the update, then both bands */
