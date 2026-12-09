@@ -5,6 +5,7 @@
 #define VIS_N 4u
 extern void vis_event_reset(void);
 static void splash_visualizer_art(uint32_t screen_y);
+static void splash_visualizer_boat(uint32_t screen_y, int32_t sway);
 static const char *const VIS_NAME[VIS_N] = {"SPIDERBITE", "ALCHEMY MIX", "FIREWORKS", "HORATIO"};
 /* vis_on, vis_shown_last, vis_name_t: ui_draw.c; vis_style: panel.c (kept with the settings) */
 #define VIS_FFT 512u
@@ -1433,104 +1434,37 @@ static void vis_fireworks(void)
     cv_rect(0, 238, 240, 2, RGB(5, 10, 23));
 }
 
-/* HORATIO motion is split into three independent physical behaviours:
- * treble ripples the sail rows, mids roll the complete ship with a paired
- * affine shear (one seesaw angle, not per-column wobble), and bass moves
- * only the waterline. The two midrange shears share exactly the same phase,
- * so the hull cannot flex independently from its masts and sails. */
-static void vis_horatio_warp(int32_t bass, int32_t mids, int32_t treble, uint32_t screen_y)
+/* HORATIO is rendered as three layers: a stationary background, independent
+ * water highlights, then a transparent frigate sprite. Midrange energy rocks
+ * only the boat; bass animates only the sea. Silence leaves both still. */
+static void vis_horatio(uint32_t screen_y)
 {
-    uint16_t row[240], col[120], bg = swap16(C_BLACK);
-    uint32_t x, y;
-    int32_t roll, boat_amp, sail_amp, water_amp;
-    if (cv_w != 240u || cv_h != 120u) return;
+    uint32_t x;
+    int32_t bass = vis_band_energy(0u, 7u);
+    int32_t mids = vis_band_energy(7u, 23u);
+    int32_t level = vs.lvl[4];
+    int32_t sway, water;
+    if (level < 20) level = 0;
+    bass = bass * level / 1000;
+    mids = mids * level / 1000;
+    sway = (isin(vs.wph + 81u) * (mids * 10 / 1000)) >> 15;
+    water = bass * 5 / 1000;
 
-    roll = isin(vs.wph + 81u);
-    boat_amp = mids * 16 / 1000;
-    sail_amp = treble * 42 / 1000;
-    water_amp = bass * 26 / 1000;
-
-    /* First shear: all ship rows rotate together around the waterline pivot.
-       Treble adds a separate travelling ripple to the upper sail/rigging rows. */
-    for (y = 0; y < cv_h; ++y) {
-        uint32_t gy = screen_y + y;
-        int32_t shift = 0;
-        if (gy >= 14u && gy <= 136u && sail_amp) {
-            shift += (isin(vs.wph * 3u + gy * 23u) * sail_amp) >> 15;
-        }
-        if (gy >= 12u && gy <= 156u && boat_amp) {
-            shift += (roll * boat_amp * ((int32_t)gy - 95)) / (32768 * 60);
-        }
-        if (shift) {
-            for (x = 0; x < cv_w; ++x) row[x] = cv_px[y * cv_w + x];
-            for (x = 24u; x < 232u; ++x) {
-                int32_t sx = (int32_t)x - shift;
-                cv_px[y * cv_w + x] = sx >= 24 && sx < 232 ? row[sx] : bg;
+    /* The sea is an overlay, not a transformed section of the background.
+       Keep the ripple field below the hull and confined to the waterline. */
+    if (water && cv_w == 240u && cv_h == 120u) {
+        for (x = 4u; x < 236u; x += 8u) {
+            int32_t gy = 145 + (int32_t)(isin(vs.wph * 2u + x * 9u) * water >> 15);
+            int32_t y = gy - (int32_t)screen_y;
+            if (y >= 0 && y < 120) {
+                uint16_t c = (x & 1u) ? RGB(0, 169, 225) : RGB(112, 239, 255);
+                cv_line((int32_t)x, y, (int32_t)x + 3, y, c);
             }
         }
     }
-
-    /* Second shear: the same midrange angle lifts one end and lowers the
-       other. Unlike the old sinusoidal column offsets, this is a straight,
-       coordinated roll of the whole vessel rather than a flexible hull. */
-    if (boat_amp) {
-        for (x = 24u; x < 232u; ++x) {
-            int32_t shift = -(roll * boat_amp * ((int32_t)x - 120)) / (32768 * 110);
-            if (!shift) continue;
-            for (y = 0; y < cv_h; ++y) col[y] = cv_px[y * cv_w + x];
-            for (y = 0; y < cv_h; ++y) {
-                uint32_t gy = screen_y + y;
-                if (gy >= 12u && gy <= 156u) {
-                    int32_t lo = 12u > screen_y ? (int32_t)(12u - screen_y) : 0;
-                    int32_t hi = (int32_t)(156u - screen_y);
-                    int32_t sy;
-                    if (hi >= (int32_t)cv_h) hi = (int32_t)cv_h - 1;
-                    sy = clamp((int32_t)y - shift, lo, hi);
-                    cv_px[y * cv_w + x] = col[sy];
-                }
-            }
-        }
-    }
-
-    /* Bass drives the full visible waterline. Leave the hull, mast and
-       rigging pixels untouched, but let the surrounding sea and reflections
-       travel vertically beneath and around the rigid ship. */
-    if (water_amp) {
-        uint16_t mast = swap16(RGB(255, 226, 183));
-        uint16_t hull_a = swap16(RGB(37, 13, 70));
-        uint16_t hull_b = swap16(RGB(9, 8, 37));
-        for (x = 0; x < cv_w; ++x) {
-            int32_t shift = (isin(vs.wph * 2u + x * 13u) * water_amp) >> 15;
-            if (!shift) continue;
-            for (y = 0; y < cv_h; ++y) col[y] = cv_px[y * cv_w + x];
-            for (y = 0; y < cv_h; ++y) {
-                uint32_t gy = screen_y + y;
-                uint16_t here = col[y];
-                if (gy >= 139u && gy <= 156u &&
-                    here != mast && here != hull_a && here != hull_b) {
-                    int32_t lo = 139u > screen_y ? (int32_t)(139u - screen_y) : 0;
-                    int32_t hi = (int32_t)(156u - screen_y);
-                    int32_t sy;
-                    uint16_t source;
-                    if (hi >= (int32_t)cv_h) hi = (int32_t)cv_h - 1;
-                    sy = clamp((int32_t)y - shift, lo, hi);
-                    source = col[sy];
-                    if (source != mast && source != hull_a && source != hull_b)
-                        cv_px[y * cv_w + x] = source;
-                }
-            }
-        }
-    }
+    splash_visualizer_boat(screen_y, sway);
 }
 
-static void vis_horatio(void)
-{
-    uint32_t screen_y = (uint32_t)(-cv_oy);
-    int32_t b = vis_band_energy(0u,7u);
-    int32_t m = vis_band_energy(7u,23u);
-    int32_t t = vis_band_energy(23u,32u);
-    vis_horatio_warp(b, m, t, screen_y);
-}
 /* the visualiser, every other frame: the update, then both bands */
 static void vis_draw(void)
 {
@@ -1550,7 +1484,7 @@ static void vis_draw(void)
         case 0: vis_spiderbite(); break;
         case 1: vis_alchemy(); break;
         case 2: vis_fireworks(); break;
-        case 3: splash_visualizer_art(pass * 120u); vis_horatio(); break;
+        case 3: splash_visualizer_art(pass * 120u); vis_horatio(pass * 120u); break;
         default: vis_spiderbite(); break;
         }
         if (!pass && (vis_name_t || ui.msg_t) && vis_style % VIS_N != 3u) {    /* the style's name a second (or a message) */
